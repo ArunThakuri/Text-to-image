@@ -24,11 +24,13 @@
     padding: 8px 12px; border-bottom: 1px solid var(--border);
     font-weight: 600; font-size: 12px;
   }
+  .header .actions { display: flex; gap: 2px; }
   .icon-btn {
     background: none; border: none; color: var(--text-sec); cursor: pointer;
-    padding: 4px; border-radius: 4px; font-size: 14px; line-height: 1;
+    padding: 4px 6px; border-radius: 4px; font-size: 14px; line-height: 1;
   }
   .icon-btn:hover { background: var(--bg-hover); color: var(--text); }
+  .icon-btn.active { background: var(--bg-sec); color: var(--text); }
 
   .panel { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
   .hidden { display: none !important; }
@@ -56,6 +58,7 @@
     outline: none;
   }
   input[type=text]:focus, input[type=password]:focus { border-color: var(--brand); }
+  input:disabled { opacity: 0.5; cursor: not-allowed; }
 
   label { display: block; font-size: 11px; color: var(--text-sec); margin-bottom: 4px; }
 
@@ -77,6 +80,7 @@
     color: var(--text-sec); font-size: 18px; background: var(--bg);
   }
   .add-ref:hover { background: var(--bg-hover); color: var(--text); }
+  .hint-small { font-size: 10.5px; color: var(--text-sec); margin-top: 4px; }
 
   .row { display: flex; gap: 8px; align-items: center; }
   .row > .col { flex: 1; }
@@ -123,13 +127,69 @@
   a:hover { text-decoration: underline; }
 
   .settings-actions { display: flex; gap: 8px; }
+
+  /* History panel */
+  .history-empty {
+    text-align: center; color: var(--text-sec); font-size: 11px;
+    padding: 40px 20px;
+  }
+  .history-grid {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+  }
+  .hist-card {
+    border: 1px solid var(--border); border-radius: 6px; overflow: hidden;
+    background: var(--bg); display: flex; flex-direction: column;
+    cursor: pointer; position: relative;
+  }
+  .hist-card:hover { border-color: var(--brand); }
+  .hist-card .thumb {
+    width: 100%; aspect-ratio: 1 / 1; background: var(--bg-sec);
+    background-size: cover; background-position: center;
+  }
+  .hist-card .meta {
+    padding: 6px 8px; font-size: 10.5px; color: var(--text-sec);
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .hist-card .prompt-line {
+    color: var(--text); font-size: 11px; line-height: 1.3;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .hist-card .del {
+    position: absolute; top: 4px; right: 4px;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: rgba(0,0,0,0.55); color: #fff; border: none;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; font-size: 11px; opacity: 0; transition: opacity 0.1s;
+  }
+  .hist-card:hover .del { opacity: 1; }
+  .hist-card .reuse {
+    position: absolute; bottom: 48px; right: 4px;
+    background: rgba(0,0,0,0.55); color: #fff; border: none;
+    padding: 3px 6px; border-radius: 4px; font-size: 10px;
+    cursor: pointer; opacity: 0; transition: opacity 0.1s;
+  }
+  .hist-card:hover .reuse { opacity: 1; }
+
+  .history-header {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 11px; color: var(--text-sec);
+  }
+  .history-header button {
+    background: none; border: none; color: var(--text-sec); font-size: 11px;
+    cursor: pointer; padding: 2px 6px; border-radius: 4px;
+  }
+  .history-header button:hover { background: var(--bg-hover); color: var(--danger); }
 </style>
 </head>
 <body>
 
 <div class="header">
   <span id="title">Gemini Image</span>
-  <button class="icon-btn" id="settingsBtn" title="Settings">⚙</button>
+  <div class="actions">
+    <button class="icon-btn" id="historyBtn" title="History">🕘</button>
+    <button class="icon-btn" id="settingsBtn" title="Settings">⚙</button>
+  </div>
 </div>
 
 <!-- Settings panel -->
@@ -137,18 +197,18 @@
   <div>
     <label>Free key (unbilled project)</label>
     <input type="password" id="freeKeyInput" placeholder="AIza..." autocomplete="off" />
-    <div style="font-size: 10.5px; color: var(--text-sec); margin-top: 4px;">
+    <div class="hint-small">
       Used for <b>2.5 Flash</b>. ~500 requests/day free. Create a Cloud project with <b>no billing</b> enabled.
     </div>
   </div>
   <div>
     <label>Paid key (billing enabled)</label>
     <input type="password" id="paidKeyInput" placeholder="AIza..." autocomplete="off" />
-    <div style="font-size: 10.5px; color: var(--text-sec); margin-top: 4px;">
+    <div class="hint-small">
       Required for <b>3.1 Flash</b> and <b>3 Pro</b> preview models. Also works as a fallback for 2.5 Flash (billed).
     </div>
   </div>
-  <div style="font-size: 11px; color: var(--text-sec);">
+  <div class="hint-small">
     Get keys at <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a>.
     Stored only on your machine.
   </div>
@@ -156,6 +216,15 @@
     <button class="btn secondary" id="settingsCancel">Back</button>
     <button class="btn" id="settingsSave">Save</button>
   </div>
+</div>
+
+<!-- History panel -->
+<div class="panel hidden" id="historyPanel">
+  <div class="history-header">
+    <span id="historyHeaderText">Last 12 generations</span>
+    <button id="clearHistoryBtn">Clear all</button>
+  </div>
+  <div id="historyList"></div>
 </div>
 
 <!-- Main panel -->
@@ -170,7 +239,7 @@
   </div>
 
   <div>
-    <label>Reference images (optional, up to 6)</label>
+    <label>Reference images (optional, up to 6 — paste or drop too)</label>
     <div class="refs" id="refs">
       <button class="add-ref" id="addRefBtn" title="Add reference image">+</button>
     </div>
@@ -180,7 +249,7 @@
   <div>
     <label>Model</label>
     <select id="model"></select>
-    <div id="modelHint" style="font-size: 10.5px; color: var(--text-sec); margin-top: 4px;"></div>
+    <div id="modelHint" class="hint-small"></div>
   </div>
 
   <div class="row">
@@ -203,6 +272,15 @@
     Keep current node size (don't resize)
   </label>
 
+  <div>
+    <label class="checkbox" style="margin-bottom: 6px;">
+      <input type="checkbox" id="multiViews" />
+      Generate multiple views (clones node per view)
+    </label>
+    <input type="text" id="viewsList" value="front, back, left side, right side, 3/4 angle" placeholder="comma-separated views" disabled />
+    <div class="hint-small" id="viewsHint">Only available with a single node selected. Each view clones the node and generates one image.</div>
+  </div>
+
   <button class="btn" id="generateBtn" disabled>Generate</button>
 </div>
 
@@ -213,9 +291,6 @@ const BASE_SIZES = {
   '9:16': { w: 1080, h: 1920 }
 };
 
-// Ordered: cheap → expensive.
-// `qualities` is [{ value, label, approxCost }]. value=null means don't send imageSize.
-// kind: 'gemini' (generateContent, supports edit + refs) | 'imagen' (predict, text-only, cheaper).
 const MODELS = [
   {
     id: 'gemini-2.5-flash-image',
@@ -273,17 +348,19 @@ const MODELS = [
 const state = {
   freeKey: '',
   paidKey: '',
-  selection: null,   // { ok, kind, nodeId, width, height, detectedRatio, imageBase64?, mimeType? }
+  selection: { ok: false, nodes: [] },
   ratio: '1:1',
   modelId: MODELS[0].id,
   quality: MODELS[0].qualities[0].value,
-  refs: [],          // [{ base64, mimeType, url }]
+  refs: [],
+  useViews: false,
   generating: false,
-  pendingNodeId: null
+  pendingApplies: new Set(),
+  history: [],
+  activePanel: 'main',
+  pendingCloneResolvers: new Map() // requestId -> {resolve, reject}
 };
 
-// Pick the right key for the selected model. 2.5 Flash prefers free → falls back to paid.
-// Imagen and preview Gemini models require the paid key.
 function keyForCurrentModel() {
   const m = currentModelSafe();
   if (m && m.kind === 'imagen') return state.paidKey;
@@ -295,7 +372,6 @@ function anyKeyPresent() { return !!(state.freeKey || state.paidKey); }
 
 const $ = (id) => document.getElementById(id);
 
-// --- Messaging ---
 function post(msg) { parent.postMessage({ pluginMessage: msg }, '*'); }
 
 window.onmessage = (event) => {
@@ -305,40 +381,68 @@ window.onmessage = (event) => {
   if (msg.type === 'init-data') {
     state.freeKey = msg.freeKey || '';
     state.paidKey = msg.paidKey || '';
+    state.history = Array.isArray(msg.history) ? msg.history : [];
     $('freeKeyInput').value = state.freeKey;
     $('paidKeyInput').value = state.paidKey;
-    if (!anyKeyPresent()) openSettings();
+    if (!anyKeyPresent()) showPanel('settings');
     updateModelHint();
     updateGenerateBtn();
+    renderHistory();
   }
 
   if (msg.type === 'selection') {
-    state.selection = msg.payload;
+    state.selection = msg.payload || { ok: false, nodes: [] };
     renderSelection();
+    updateViewsControls();
   }
 
   if (msg.type === 'api-keys-saved') {
-    closeSettings();
+    showPanel('main');
   }
 
   if (msg.type === 'apply-done') {
-    setGenerating(false);
-    clearError();
+    state.pendingApplies.delete(msg.nodeId);
+    maybeFinishGenerating();
   }
 
   if (msg.type === 'apply-error') {
-    setGenerating(false);
-    showError('Could not apply image: ' + msg.message);
+    state.pendingApplies.delete(msg.nodeId);
+    showError('Apply failed: ' + msg.message);
+    maybeFinishGenerating();
+  }
+
+  if (msg.type === 'history-updated') {
+    state.history = Array.isArray(msg.history) ? msg.history : [];
+    renderHistory();
+  }
+
+  if (msg.type === 'clone-done') {
+    const r = state.pendingCloneResolvers.get(msg.requestId);
+    if (r) { state.pendingCloneResolvers.delete(msg.requestId); r.resolve(msg.ids); }
+  }
+
+  if (msg.type === 'clone-error') {
+    const r = state.pendingCloneResolvers.get(msg.requestId);
+    if (r) { state.pendingCloneResolvers.delete(msg.requestId); r.reject(new Error(msg.message)); }
   }
 };
 
 post({ type: 'init' });
 
-// --- Settings ---
-function openSettings() { $('mainPanel').classList.add('hidden'); $('settingsPanel').classList.remove('hidden'); }
-function closeSettings() { $('settingsPanel').classList.add('hidden'); $('mainPanel').classList.remove('hidden'); updateGenerateBtn(); }
-$('settingsBtn').onclick = openSettings;
-$('settingsCancel').onclick = closeSettings;
+// --- Panel switching ---
+function showPanel(name) {
+  state.activePanel = name;
+  $('mainPanel').classList.toggle('hidden', name !== 'main');
+  $('settingsPanel').classList.toggle('hidden', name !== 'settings');
+  $('historyPanel').classList.toggle('hidden', name !== 'history');
+  $('settingsBtn').classList.toggle('active', name === 'settings');
+  $('historyBtn').classList.toggle('active', name === 'history');
+  if (name === 'main') updateGenerateBtn();
+}
+
+$('settingsBtn').onclick = () => showPanel(state.activePanel === 'settings' ? 'main' : 'settings');
+$('historyBtn').onclick = () => showPanel(state.activePanel === 'history' ? 'main' : 'history');
+$('settingsCancel').onclick = () => showPanel('main');
 $('settingsSave').onclick = () => {
   state.freeKey = $('freeKeyInput').value.trim();
   state.paidKey = $('paidKeyInput').value.trim();
@@ -352,22 +456,30 @@ function renderSelection() {
   const s = state.selection;
   const statusEl = $('status');
   const textEl = $('statusText');
-  if (!s || !s.ok) {
+  if (!s || !s.ok || s.nodes.length === 0) {
     statusEl.classList.remove('ok');
-    textEl.textContent = s ? s.reason : 'Select a frame or image…';
-  } else {
-    statusEl.classList.add('ok');
-    const m = currentModelSafe();
-    const isImagen = m && m.kind === 'imagen';
+    textEl.textContent = (s && s.reason) || 'Select a frame or image…';
+    return;
+  }
+  statusEl.classList.add('ok');
+  const m = currentModelSafe();
+  const isImagen = m && m.kind === 'imagen';
+
+  if (s.nodes.length === 1) {
+    const n = s.nodes[0];
     let kindLabel;
-    if (s.kind === 'image') {
+    if (n.kind === 'image') {
       kindLabel = isImagen ? 'Image selected · will REPLACE (Imagen is text-only)' : 'Image selected · will edit';
     } else {
       kindLabel = 'Frame selected · will generate';
     }
-    textEl.textContent = `${kindLabel} (${s.width}×${s.height})`;
-    state.ratio = s.detectedRatio;
+    textEl.textContent = `${kindLabel} (${n.width}×${n.height})`;
+    state.ratio = n.detectedRatio;
     syncRatioPills();
+  } else {
+    const withImage = s.nodes.filter(n => n.kind === 'image').length;
+    const suffix = withImage > 0 ? ` · ${withImage} with existing image` : '';
+    textEl.textContent = `${s.nodes.length} nodes selected${suffix} · batch mode`;
   }
   updateGenerateBtn();
 }
@@ -414,7 +526,6 @@ function populateQualities() {
     opt.textContent = q.label;
     sel.appendChild(opt);
   });
-  // Preserve previous quality value if present in the new list
   const prev = state.quality;
   const match = model.qualities.find(q => (q.value || '') === (prev || ''));
   state.quality = match ? match.value : model.qualities[0].value;
@@ -447,12 +558,57 @@ $('refFileInput').onchange = async (e) => {
   const files = Array.from(e.target.files || []);
   for (const file of files) {
     if (state.refs.length >= 6) break;
-    const base64 = await fileToBase64(file);
-    state.refs.push({ base64, mimeType: file.type || 'image/png', url: URL.createObjectURL(file) });
+    await addRefFile(file);
   }
   $('refFileInput').value = '';
   renderRefs();
 };
+
+async function addRefFile(file) {
+  const base64 = await fileToBase64(file);
+  state.refs.push({
+    base64,
+    mimeType: file.type || 'image/png',
+    url: URL.createObjectURL(file)
+  });
+}
+
+// Clipboard paste for ref images — works anywhere in the plugin window.
+document.addEventListener('paste', async (e) => {
+  if (state.activePanel !== 'main') return;
+  const items = e.clipboardData && e.clipboardData.items;
+  if (!items) return;
+  let added = false;
+  for (const it of items) {
+    if (it.type && it.type.startsWith('image/') && state.refs.length < 6) {
+      const file = it.getAsFile();
+      if (file) {
+        await addRefFile(file);
+        added = true;
+      }
+    }
+  }
+  if (added) renderRefs();
+});
+
+// Drag and drop anywhere on the main panel.
+$('mainPanel').addEventListener('dragover', (e) => {
+  if (state.activePanel !== 'main') return;
+  e.preventDefault();
+});
+$('mainPanel').addEventListener('drop', async (e) => {
+  if (state.activePanel !== 'main') return;
+  e.preventDefault();
+  const files = Array.from(e.dataTransfer && e.dataTransfer.files || []);
+  let added = false;
+  for (const file of files) {
+    if (file.type && file.type.startsWith('image/') && state.refs.length < 6) {
+      await addRefFile(file);
+      added = true;
+    }
+  }
+  if (added) renderRefs();
+});
 
 function renderRefs() {
   const container = $('refs');
@@ -485,125 +641,350 @@ function fileToBase64(file) {
   });
 }
 
+// --- Views control ---
+$('multiViews').addEventListener('change', (e) => {
+  state.useViews = e.target.checked;
+  updateViewsControls();
+  updateGenerateBtn();
+});
+
+function updateViewsControls() {
+  const nodeCount = (state.selection && state.selection.nodes || []).length;
+  const disable = nodeCount !== 1;
+  if (disable) {
+    $('multiViews').checked = false;
+    $('multiViews').disabled = true;
+    state.useViews = false;
+    $('viewsList').disabled = true;
+    $('viewsHint').textContent = nodeCount === 0
+      ? 'Select a single node to enable views.'
+      : 'Disabled — works only with one node selected.';
+  } else {
+    $('multiViews').disabled = false;
+    $('viewsList').disabled = !state.useViews;
+    $('viewsHint').textContent = state.useViews
+      ? 'Each view clones the selected node and generates one image per view.'
+      : 'Enable to generate one image per listed view (front, back, side, …).';
+  }
+}
+
+function parseViews() {
+  return $('viewsList').value.split(',').map(s => s.trim()).filter(Boolean);
+}
+
 // --- Generate ---
 $('prompt').addEventListener('input', updateGenerateBtn);
 
 function updateGenerateBtn() {
-  const hasSel = state.selection && state.selection.ok;
+  const nodeCount = (state.selection && state.selection.nodes || []).length;
+  const hasSel = state.selection && state.selection.ok && nodeCount > 0;
   const hasPrompt = $('prompt').value.trim().length > 0;
   const hasKey = !!keyForCurrentModel();
   $('generateBtn').disabled = !(hasSel && hasPrompt && hasKey) || state.generating;
+
+  let label = 'Generate';
+  if (state.generating) {
+    label = '<span class="spinner"></span>Generating…';
+  } else if (hasSel) {
+    const useViews = state.useViews && nodeCount === 1;
+    const views = useViews ? parseViews() : [];
+    const count = useViews ? Math.max(1, views.length) : nodeCount;
+    if (count > 1) label = `Generate ${count} images`;
+  }
+  $('generateBtn').innerHTML = label;
 }
 
 function setGenerating(on) {
   state.generating = on;
-  const btn = $('generateBtn');
-  btn.innerHTML = on ? '<span class="spinner"></span>Generating…' : 'Generate';
   updateGenerateBtn();
 }
 
 function showError(msg) { const b = $('errorBox'); b.textContent = msg; b.classList.remove('hidden'); }
 function clearError() { $('errorBox').classList.add('hidden'); }
 
+function maybeFinishGenerating() {
+  if (state.pendingApplies.size === 0 && state.generating) {
+    setGenerating(false);
+  }
+}
+
+function requestClones(sourceNodeId, count) {
+  return new Promise((resolve, reject) => {
+    const requestId = 'req_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+    state.pendingCloneResolvers.set(requestId, { resolve, reject });
+    post({ type: 'clone-node', nodeId: sourceNodeId, count, requestId });
+  });
+}
+
+async function makeThumb(base64, mimeType, maxDim, quality) {
+  maxDim = maxDim || 768;
+  quality = quality || 0.82;
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      const dataUrl = canvas.toDataURL('image/jpeg', quality);
+      resolve(dataUrl.split(',')[1]);
+    };
+    img.onerror = () => reject(new Error('thumbnail decode failed'));
+    img.src = `data:${mimeType};base64,${base64}`;
+  });
+}
+
+async function callModel(prompt, sourceNode) {
+  const model = currentModel();
+  const apiKey = keyForCurrentModel();
+  let url, body;
+
+  if (model.kind === 'imagen') {
+    url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.modelId)}:predict`;
+    body = {
+      instances: [{ prompt }],
+      parameters: {
+        sampleCount: 1,
+        aspectRatio: state.ratio,
+        personGeneration: 'allow_adult'
+      }
+    };
+  } else {
+    const parts = [];
+    if (sourceNode && sourceNode.kind === 'image' && sourceNode.imageBase64) {
+      parts.push({ inline_data: { mime_type: sourceNode.mimeType || 'image/png', data: sourceNode.imageBase64 } });
+    }
+    for (const r of state.refs) {
+      parts.push({ inline_data: { mime_type: r.mimeType, data: r.base64 } });
+    }
+    parts.push({ text: prompt });
+
+    const imageConfig = { aspectRatio: state.ratio };
+    if (state.quality) imageConfig.imageSize = state.quality;
+
+    url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.modelId)}:generateContent`;
+    body = {
+      contents: [{ parts }],
+      generationConfig: { responseModalities: ['IMAGE'], imageConfig }
+    };
+  }
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify(body)
+  });
+  const json = await res.json();
+
+  if (!res.ok) {
+    const apiMsg = json && json.error && json.error.message ? json.error.message : `HTTP ${res.status}`;
+    throw new Error(apiMsg);
+  }
+
+  if (model.kind === 'imagen') {
+    const pred = json.predictions && json.predictions[0];
+    if (!pred) {
+      throw new Error(json.raiFilteredReason || 'Imagen returned no prediction (likely safety filter).');
+    }
+    const b64 = pred.bytesBase64Encoded || (pred.image && pred.image.imageBytes) || null;
+    if (!b64) throw new Error('Imagen response had no image bytes.');
+    return b64;
+  }
+
+  if (json.promptFeedback && json.promptFeedback.blockReason) {
+    throw new Error('Blocked by safety filter: ' + json.promptFeedback.blockReason);
+  }
+  const candidate = json.candidates && json.candidates[0];
+  if (!candidate) throw new Error('No candidate returned by the model.');
+  const imgPart = (candidate.content && candidate.content.parts || []).find(p => p.inline_data || p.inlineData);
+  const inline = imgPart && (imgPart.inline_data || imgPart.inlineData);
+  if (!inline || !inline.data) {
+    const textPart = (candidate.content && candidate.content.parts || []).find(p => p.text);
+    throw new Error(textPart ? `Model returned text only: "${textPart.text.slice(0, 120)}"` : 'No image in response.');
+  }
+  return inline.data;
+}
+
 $('generateBtn').onclick = async () => {
   clearError();
   if (state.generating) return;
-  const prompt = $('prompt').value.trim();
+  const basePrompt = $('prompt').value.trim();
   const apiKey = keyForCurrentModel();
-  if (!prompt || !apiKey || !state.selection || !state.selection.ok) return;
+  const nodes = (state.selection && state.selection.nodes) || [];
+  if (!basePrompt || !apiKey || nodes.length === 0) return;
 
-  const targetNodeId = state.selection.nodeId;
-  state.pendingNodeId = targetNodeId;
-  setGenerating(true);
-  post({ type: 'generate-start', nodeId: targetNodeId });
-
-  try {
-    const model = currentModel();
-    let url, body;
-
-    if (model.kind === 'imagen') {
-      url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.modelId)}:predict`;
-      body = {
-        instances: [{ prompt }],
-        parameters: {
-          sampleCount: 1,
-          aspectRatio: state.ratio,
-          personGeneration: 'allow_adult'
-        }
-      };
-    } else {
-      const parts = [];
-      if (state.selection.kind === 'image' && state.selection.imageBase64) {
-        parts.push({ inline_data: { mime_type: state.selection.mimeType || 'image/png', data: state.selection.imageBase64 } });
-      }
-      for (const r of state.refs) {
-        parts.push({ inline_data: { mime_type: r.mimeType, data: r.base64 } });
-      }
-      parts.push({ text: prompt });
-
-      const imageConfig = { aspectRatio: state.ratio };
-      if (state.quality) imageConfig.imageSize = state.quality;
-
-      url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.modelId)}:generateContent`;
-      body = {
-        contents: [{ parts }],
-        generationConfig: { responseModalities: ['IMAGE'], imageConfig }
-      };
+  // Build tasks: { targetNodeId, prompt, source }
+  let tasks = [];
+  const useViews = state.useViews && nodes.length === 1;
+  if (useViews) {
+    const views = parseViews();
+    if (views.length === 0) {
+      showError('Enter at least one view (comma-separated).');
+      return;
     }
-
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify(body)
+    setGenerating(true);
+    let cloneIds;
+    try {
+      cloneIds = await requestClones(nodes[0].nodeId, views.length);
+    } catch (e) {
+      setGenerating(false);
+      showError('Could not clone node: ' + e.message);
+      return;
+    }
+    views.forEach((view, i) => {
+      tasks.push({
+        targetNodeId: cloneIds[i],
+        prompt: `${basePrompt}, ${view} view`,
+        source: nodes[0]
+      });
     });
+  } else {
+    setGenerating(true);
+    nodes.forEach(n => {
+      tasks.push({ targetNodeId: n.nodeId, prompt: basePrompt, source: n });
+    });
+  }
 
-    const json = await res.json();
+  state.pendingApplies = new Set(tasks.map(t => t.targetNodeId));
+  post({ type: 'generate-start', nodeIds: tasks.map(t => t.targetNodeId) });
 
-    if (!res.ok) {
-      const apiMsg = json && json.error && json.error.message ? json.error.message : `HTTP ${res.status}`;
-      throw new Error(apiMsg);
+  const keep = $('keepSize').checked;
+  const size = BASE_SIZES[state.ratio];
+  let errors = [];
+
+  for (const task of tasks) {
+    try {
+      const imageBase64 = await callModel(task.prompt, task.source);
+      post({
+        type: 'apply-image',
+        nodeId: task.targetNodeId,
+        imageBase64,
+        resize: !keep,
+        targetWidth: size.w,
+        targetHeight: size.h
+      });
+      // Save to history (async, non-blocking for the next task).
+      try {
+        const thumb = await makeThumb(imageBase64, 'image/png', 768, 0.82);
+        post({
+          type: 'save-history-item',
+          entry: {
+            id: 'h_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+            timestamp: Date.now(),
+            prompt: task.prompt,
+            modelId: state.modelId,
+            ratio: state.ratio,
+            thumbBase64: thumb
+          }
+        });
+      } catch (e) { /* thumbnail failure shouldn't abort the run */ }
+    } catch (e) {
+      state.pendingApplies.delete(task.targetNodeId);
+      post({ type: 'generate-end', nodeId: task.targetNodeId });
+      errors.push(e.message || String(e));
     }
+  }
 
-    let imageBase64 = null;
-    if (model.kind === 'imagen') {
-      const pred = json.predictions && json.predictions[0];
-      if (!pred) {
-        const blockReason = json.raiFilteredReason || (json.predictions && json.predictions[0] && json.predictions[0].raiFilteredReason);
-        throw new Error(blockReason || 'Imagen returned no prediction (likely safety filter).');
-      }
-      imageBase64 = pred.bytesBase64Encoded || (pred.image && pred.image.imageBytes) || null;
-      if (!imageBase64) throw new Error('Imagen response had no image bytes.');
-    } else {
-      if (json.promptFeedback && json.promptFeedback.blockReason) {
-        throw new Error('Blocked by safety filter: ' + json.promptFeedback.blockReason);
-      }
-      const candidate = json.candidates && json.candidates[0];
-      if (!candidate) throw new Error('No candidate returned by the model.');
-      const imgPart = (candidate.content && candidate.content.parts || []).find(p => p.inline_data || p.inlineData);
-      const inline = imgPart && (imgPart.inline_data || imgPart.inlineData);
-      if (!inline || !inline.data) {
-        const textPart = (candidate.content && candidate.content.parts || []).find(p => p.text);
-        throw new Error(textPart ? `Model returned text only: "${textPart.text.slice(0, 120)}"` : 'No image in response.');
-      }
-      imageBase64 = inline.data;
-    }
+  if (errors.length > 0) {
+    const prefix = errors.length === tasks.length ? '' : `${tasks.length - errors.length}/${tasks.length} succeeded. `;
+    showError(prefix + errors.join(' · '));
+  }
+  // setGenerating(false) is triggered when pendingApplies drains; if all failed upfront, drain now.
+  maybeFinishGenerating();
+};
 
-    const keep = $('keepSize').checked;
-    const size = BASE_SIZES[state.ratio];
+// --- History panel ---
+function renderHistory() {
+  const list = $('historyList');
+  list.innerHTML = '';
+  if (state.history.length === 0) {
+    list.innerHTML = '<div class="history-empty">No generations yet.<br/>Generations you run will appear here.</div>';
+    return;
+  }
+  const grid = document.createElement('div');
+  grid.className = 'history-grid';
+  state.history.forEach(h => {
+    const card = document.createElement('div');
+    card.className = 'hist-card';
+    card.title = h.prompt;
+    const ago = timeAgo(h.timestamp);
+    card.innerHTML = `
+      <div class="thumb" style="background-image:url('data:image/jpeg;base64,${h.thumbBase64}')"></div>
+      <div class="meta">
+        <div class="prompt-line">${escapeHtml(h.prompt)}</div>
+        <div>${modelShortLabel(h.modelId)} · ${h.ratio} · ${ago}</div>
+      </div>
+      <button class="reuse" title="Put prompt in editor">Use prompt</button>
+      <button class="del" title="Delete">✕</button>
+    `;
+    card.querySelector('.del').onclick = (e) => {
+      e.stopPropagation();
+      post({ type: 'delete-history-item', id: h.id });
+    };
+    card.querySelector('.reuse').onclick = (e) => {
+      e.stopPropagation();
+      $('prompt').value = h.prompt;
+      updateGenerateBtn();
+      showPanel('main');
+    };
+    card.onclick = () => reapplyHistory(h);
+    grid.appendChild(card);
+  });
+  list.appendChild(grid);
+}
+
+function reapplyHistory(entry) {
+  const nodes = (state.selection && state.selection.nodes) || [];
+  if (nodes.length === 0) {
+    post({ type: 'notify', message: 'Select a node first to re-apply', error: true });
+    return;
+  }
+  const keep = $('keepSize').checked;
+  const size = BASE_SIZES[state.ratio];
+  nodes.forEach(n => {
     post({
       type: 'apply-image',
-      nodeId: targetNodeId,
-      imageBase64,
+      nodeId: n.nodeId,
+      imageBase64: entry.thumbBase64,
       resize: !keep,
       targetWidth: size.w,
       targetHeight: size.h
     });
-  } catch (e) {
-    post({ type: 'generate-end' });
-    setGenerating(false);
-    showError(e.message || String(e));
-  }
+  });
+  showPanel('main');
+}
+
+function modelShortLabel(id) {
+  const m = MODELS.find(x => x.id === id);
+  if (!m) return id;
+  return m.label.split(' ·')[0];
+}
+
+function timeAgo(ts) {
+  const s = Math.floor((Date.now() - ts) / 1000);
+  if (s < 60) return 'just now';
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + 'm ago';
+  const h = Math.floor(m / 60);
+  if (h < 24) return h + 'h ago';
+  const d = Math.floor(h / 24);
+  return d + 'd ago';
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+$('clearHistoryBtn').onclick = () => {
+  if (state.history.length === 0) return;
+  post({ type: 'clear-history' });
 };
+
+updateViewsControls();
 </script>
 </body>
 </html>

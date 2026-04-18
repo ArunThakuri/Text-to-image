@@ -8,7 +8,10 @@ Select a frame or an image node, type a prompt, and the plugin drops the result 
 
 - **Text-to-image** — select any frame and generate an image sized to fit.
 - **Image editing** — select a node that already has an image fill and edit it with a prompt (Gemini models only).
-- **Reference images** — attach up to 6 reference uploads to guide generation (Gemini models only).
+- **Batch generation** — select multiple nodes and the plugin generates one image per node in a single run.
+- **Multiple views** — tick a box and the plugin clones the selected node per view (e.g. `front, back, left side, right side, 3/4 angle`) and generates one image per view. Great for character turnarounds.
+- **Reference images** — attach up to 6 references via the `+` button, clipboard paste, or drag-and-drop (Gemini models only).
+- **History** — the last 12 generations are kept as thumbnails. Click a card to re-apply to your current selection, or "Use prompt" to drop the prompt back into the editor.
 - **Aspect ratios** — `1:1`, `16:9`, `9:16`.
 - **Multiple models** — pick per-generation between free and paid tiers:
   - `gemini-2.5-flash-image` (Nano Banana) — free tier first, falls back to paid

@@ -1,4 +1,4 @@
-figma.showUI(__html__, { width: 380, height: 640, themeColors: true });
+figma.showUI(__html__, { width: 380, height: 700, themeColors: true });
 
 const BASE_SIZES = {
   '1:1':  { w: 1024, h: 1024 },
@@ -7,6 +7,8 @@ const BASE_SIZES = {
 };
 
 const SHIMMER_NAME = '__gemini_shimmer_overlay__';
+const HISTORY_KEY = 'gemini_history_v1';
+const HISTORY_CAP = 12;
 
 // Remove any leftover shimmer overlays from a previous aborted run.
 function cleanupOrphanedShimmers() {
@@ -17,10 +19,10 @@ function cleanupOrphanedShimmers() {
 }
 cleanupOrphanedShimmers();
 
-let shimmer = null; // { overlay, interval }
+const shimmers = new Map(); // nodeId -> { overlay, interval }
 
 function startShimmer(nodeId) {
-  stopShimmer();
+  if (!nodeId || shimmers.has(nodeId)) return;
   const node = figma.getNodeById(nodeId);
   if (!node || !node.absoluteBoundingBox) return;
   const box = node.absoluteBoundingBox;
@@ -47,7 +49,7 @@ function startShimmer(nodeId) {
   let phase = 0;
   const tick = () => {
     phase = (phase + 4) % 120;
-    const tx = -0.6 + (phase / 120) * 1.6; // sweep the bright band across
+    const tx = -0.6 + (phase / 120) * 1.6;
     try {
       overlay.fills = [{
         type: 'GRADIENT_LINEAR',
@@ -58,19 +60,24 @@ function startShimmer(nodeId) {
         ]
       }];
     } catch (e) {
-      stopShimmer();
+      stopShimmer(nodeId);
     }
   };
   tick();
   const interval = setInterval(tick, 55);
-  shimmer = { overlay, interval };
+  shimmers.set(nodeId, { overlay, interval });
 }
 
-function stopShimmer() {
-  if (!shimmer) return;
-  clearInterval(shimmer.interval);
-  try { shimmer.overlay.remove(); } catch (e) {}
-  shimmer = null;
+function stopShimmer(nodeId) {
+  const s = shimmers.get(nodeId);
+  if (!s) return;
+  clearInterval(s.interval);
+  try { s.overlay.remove(); } catch (e) {}
+  shimmers.delete(nodeId);
+}
+
+function stopAllShimmers() {
+  for (const id of Array.from(shimmers.keys())) stopShimmer(id);
 }
 
 function closestRatio(w, h) {
@@ -95,32 +102,17 @@ function canHostImage(node) {
   return 'fills' in node && node.fills !== figma.mixed;
 }
 
-async function readSelection() {
-  const sel = figma.currentPage.selection;
-  if (sel.length === 0) return { ok: false, reason: 'Nothing selected' };
-  if (sel.length > 1)  return { ok: false, reason: 'Select a single node' };
-  const node = sel[0];
-  if (!('width' in node) || !('height' in node)) {
-    return { ok: false, reason: 'Selected node has no size' };
-  }
-  if (!canHostImage(node)) {
-    return { ok: false, reason: 'This node type cannot hold an image fill' };
-  }
-
+async function readOneNode(node) {
   const hasImage = nodeHasImageFill(node);
-  const kind = hasImage ? 'image' : 'frame';
-  const detectedRatio = closestRatio(node.width, node.height);
-
   const payload = {
-    ok: true,
-    kind,
     nodeId: node.id,
     nodeType: node.type,
+    nodeName: node.name,
+    kind: hasImage ? 'image' : 'frame',
     width: Math.round(node.width),
     height: Math.round(node.height),
-    detectedRatio
+    detectedRatio: closestRatio(node.width, node.height)
   };
-
   if (hasImage) {
     try {
       const bytes = await node.exportAsync({ format: 'PNG' });
@@ -128,32 +120,63 @@ async function readSelection() {
       payload.mimeType = 'image/png';
     } catch (e) {
       payload.kind = 'frame';
-      payload.exportWarning = 'Could not read selected image, switching to text-to-image mode.';
     }
   }
-
   return payload;
 }
 
+async function readSelections() {
+  const sel = figma.currentPage.selection;
+  if (sel.length === 0) return { ok: false, reason: 'Nothing selected', nodes: [] };
+  const valid = sel.filter(n => 'width' in n && 'height' in n && canHostImage(n));
+  if (valid.length === 0) {
+    return { ok: false, reason: 'Selected nodes cannot hold an image fill', nodes: [] };
+  }
+  const nodes = [];
+  for (const n of valid) nodes.push(await readOneNode(n));
+  return { ok: true, nodes, skipped: sel.length - valid.length };
+}
+
 async function sendSelection() {
-  const sel = await readSelection();
+  const sel = await readSelections();
   figma.ui.postMessage({ type: 'selection', payload: sel });
 }
 
 figma.on('selectionchange', sendSelection);
 
+async function loadHistory() {
+  try {
+    const raw = await figma.clientStorage.getAsync(HISTORY_KEY);
+    return Array.isArray(raw) ? raw : [];
+  } catch (e) { return []; }
+}
+
+async function saveHistoryArr(arr) {
+  try {
+    await figma.clientStorage.setAsync(HISTORY_KEY, arr);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 figma.ui.onmessage = async (msg) => {
   if (msg.type === 'init') {
     let freeKey = await figma.clientStorage.getAsync('gemini_api_key_free');
     let paidKey = await figma.clientStorage.getAsync('gemini_api_key_paid');
-    // Migrate the old single-key setting into the paid slot.
     const legacyKey = await figma.clientStorage.getAsync('gemini_api_key');
     if (legacyKey && !paidKey && !freeKey) {
       paidKey = legacyKey;
       await figma.clientStorage.setAsync('gemini_api_key_paid', legacyKey);
       await figma.clientStorage.deleteAsync('gemini_api_key');
     }
-    figma.ui.postMessage({ type: 'init-data', freeKey: freeKey || '', paidKey: paidKey || '' });
+    const history = await loadHistory();
+    figma.ui.postMessage({
+      type: 'init-data',
+      freeKey: freeKey || '',
+      paidKey: paidKey || '',
+      history
+    });
     await sendSelection();
     return;
   }
@@ -171,22 +194,49 @@ figma.ui.onmessage = async (msg) => {
   }
 
   if (msg.type === 'generate-start') {
-    if (msg.nodeId) startShimmer(msg.nodeId);
+    const ids = Array.isArray(msg.nodeIds) ? msg.nodeIds : (msg.nodeId ? [msg.nodeId] : []);
+    ids.forEach(startShimmer);
     return;
   }
 
   if (msg.type === 'generate-end') {
-    stopShimmer();
+    if (Array.isArray(msg.nodeIds)) msg.nodeIds.forEach(stopShimmer);
+    else if (msg.nodeId) stopShimmer(msg.nodeId);
+    else stopAllShimmers();
+    return;
+  }
+
+  if (msg.type === 'clone-node') {
+    try {
+      const original = figma.getNodeById(msg.nodeId);
+      if (!original || !('clone' in original)) {
+        figma.ui.postMessage({ type: 'clone-error', message: 'Node cannot be cloned' });
+        return;
+      }
+      const parent = original.parent || figma.currentPage;
+      const gap = 20;
+      const w = original.width || 1024;
+      const ids = [original.id];
+      for (let i = 1; i < msg.count; i++) {
+        const copy = original.clone();
+        if ('x' in copy) copy.x = (original.x || 0) + i * (w + gap);
+        if ('y' in copy) copy.y = original.y || 0;
+        try { parent.appendChild(copy); } catch (e) { figma.currentPage.appendChild(copy); }
+        ids.push(copy.id);
+      }
+      figma.ui.postMessage({ type: 'clone-done', ids, requestId: msg.requestId });
+    } catch (e) {
+      figma.ui.postMessage({ type: 'clone-error', message: e.message, requestId: msg.requestId });
+    }
     return;
   }
 
   if (msg.type === 'apply-image') {
     try {
-      stopShimmer();
+      if (msg.nodeId) stopShimmer(msg.nodeId);
       const node = msg.nodeId ? figma.getNodeById(msg.nodeId) : figma.currentPage.selection[0];
       if (!node || !canHostImage(node)) {
-        figma.notify('Target node lost — reselect a frame or image', { error: true });
-        figma.ui.postMessage({ type: 'apply-error', message: 'Target node lost' });
+        figma.ui.postMessage({ type: 'apply-error', nodeId: msg.nodeId, message: 'Target node lost' });
         return;
       }
 
@@ -198,19 +248,44 @@ figma.ui.onmessage = async (msg) => {
       }
 
       node.fills = [{ type: 'IMAGE', scaleMode: 'FILL', imageHash: image.hash }];
-
-      figma.notify('Image applied');
-      figma.ui.postMessage({ type: 'apply-done' });
+      figma.ui.postMessage({ type: 'apply-done', nodeId: msg.nodeId });
     } catch (e) {
-      stopShimmer();
-      figma.notify('Apply failed: ' + e.message, { error: true });
-      figma.ui.postMessage({ type: 'apply-error', message: e.message });
+      if (msg.nodeId) stopShimmer(msg.nodeId);
+      figma.ui.postMessage({ type: 'apply-error', nodeId: msg.nodeId, message: e.message });
     }
     return;
   }
 
+  if (msg.type === 'notify') {
+    figma.notify(msg.message || '', msg.error ? { error: true } : undefined);
+    return;
+  }
+
+  if (msg.type === 'save-history-item') {
+    const history = await loadHistory();
+    history.unshift(msg.entry);
+    while (history.length > HISTORY_CAP) history.pop();
+    const ok = await saveHistoryArr(history);
+    figma.ui.postMessage({ type: 'history-updated', history, ok });
+    return;
+  }
+
+  if (msg.type === 'delete-history-item') {
+    const history = await loadHistory();
+    const next = history.filter(h => h.id !== msg.id);
+    await saveHistoryArr(next);
+    figma.ui.postMessage({ type: 'history-updated', history: next, ok: true });
+    return;
+  }
+
+  if (msg.type === 'clear-history') {
+    await saveHistoryArr([]);
+    figma.ui.postMessage({ type: 'history-updated', history: [], ok: true });
+    return;
+  }
+
   if (msg.type === 'close') {
-    stopShimmer();
+    stopAllShimmers();
     figma.closePlugin();
   }
 };
