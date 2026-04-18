@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  :root {
+    --bg: var(--figma-color-bg, #fff);
+    --bg-sec: var(--figma-color-bg-secondary, #f5f5f5);
+    --bg-hover: var(--figma-color-bg-hover, #eee);
+    --text: var(--figma-color-text, #111);
+    --text-sec: var(--figma-color-text-secondary, #666);
+    --border: var(--figma-color-border, #e5e5e5);
+    --brand: var(--figma-color-bg-brand, #0d99ff);
+    --brand-text: var(--figma-color-text-onbrand, #fff);
+    --danger: var(--figma-color-bg-danger, #f24822);
+    --danger-bg: var(--figma-color-bg-danger-secondary, #ffebe6);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; font-family: 'Inter', system-ui, sans-serif; font-size: 11px; color: var(--text); background: var(--bg); }
+  body { display: flex; flex-direction: column; }
+
+  .header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 12px; border-bottom: 1px solid var(--border);
+    font-weight: 600; font-size: 12px;
+  }
+  .icon-btn {
+    background: none; border: none; color: var(--text-sec); cursor: pointer;
+    padding: 4px; border-radius: 4px; font-size: 14px; line-height: 1;
+  }
+  .icon-btn:hover { background: var(--bg-hover); color: var(--text); }
+
+  .panel { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .hidden { display: none !important; }
+
+  .status {
+    padding: 8px 10px; border-radius: 6px; background: var(--bg-sec);
+    font-size: 11px; color: var(--text-sec);
+    display: flex; align-items: center; gap: 6px;
+  }
+  .status.ok { color: var(--text); }
+  .status .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-sec); flex-shrink: 0; }
+  .status.ok .dot { background: #14ae5c; }
+
+  textarea {
+    width: 100%; min-height: 72px; resize: vertical;
+    padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px;
+    font-family: inherit; font-size: 12px; color: var(--text); background: var(--bg);
+    outline: none;
+  }
+  textarea:focus { border-color: var(--brand); }
+
+  input[type=text], input[type=password] {
+    width: 100%; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px;
+    font-family: inherit; font-size: 12px; color: var(--text); background: var(--bg);
+    outline: none;
+  }
+  input[type=text]:focus, input[type=password]:focus { border-color: var(--brand); }
+
+  label { display: block; font-size: 11px; color: var(--text-sec); margin-bottom: 4px; }
+
+  .refs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ref-thumb {
+    position: relative; width: 48px; height: 48px; border-radius: 6px; overflow: hidden;
+    border: 1px solid var(--border); background: var(--bg-sec);
+  }
+  .ref-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .ref-thumb .x {
+    position: absolute; top: 2px; right: 2px; width: 16px; height: 16px;
+    border-radius: 50%; background: rgba(0,0,0,0.6); color: #fff;
+    display: flex; align-items: center; justify-content: center; font-size: 10px;
+    cursor: pointer; border: none;
+  }
+  .add-ref {
+    width: 48px; height: 48px; border: 1px dashed var(--border); border-radius: 6px;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    color: var(--text-sec); font-size: 18px; background: var(--bg);
+  }
+  .add-ref:hover { background: var(--bg-hover); color: var(--text); }
+
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > .col { flex: 1; }
+
+  .pills { display: flex; gap: 4px; background: var(--bg-sec); padding: 2px; border-radius: 6px; }
+  .pill {
+    flex: 1; text-align: center; padding: 5px 0; font-size: 11px; cursor: pointer;
+    border-radius: 4px; color: var(--text-sec); user-select: none;
+  }
+  .pill.active { background: var(--bg); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.08); font-weight: 500; }
+
+  select {
+    width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px;
+    background: var(--bg); color: var(--text); font-size: 12px; font-family: inherit;
+    cursor: pointer; outline: none;
+  }
+  select:focus { border-color: var(--brand); }
+
+  .checkbox { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-sec); cursor: pointer; }
+  .checkbox input { margin: 0; }
+
+  .btn {
+    width: 100%; padding: 8px 12px; border-radius: 6px; border: none;
+    background: var(--brand); color: var(--brand-text); font-size: 12px; font-weight: 500;
+    cursor: pointer; font-family: inherit;
+  }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn.secondary { background: var(--bg-sec); color: var(--text); }
+  .btn.secondary:hover:not(:disabled) { background: var(--bg-hover); }
+
+  .error {
+    padding: 8px 10px; border-radius: 6px; background: var(--danger-bg); color: var(--danger);
+    font-size: 11px; word-break: break-word;
+  }
+
+  .spinner {
+    width: 12px; height: 12px; border: 2px solid rgba(255,255,255,0.3);
+    border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite;
+    display: inline-block; vertical-align: middle; margin-right: 6px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  a { color: var(--brand); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  .settings-actions { display: flex; gap: 8px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <span id="title">Gemini Image</span>
+  <button class="icon-btn" id="settingsBtn" title="Settings">⚙</button>
+</div>
+
+<!-- Settings panel -->
+<div class="panel hidden" id="settingsPanel">
+  <div>
+    <label>Free key (unbilled project)</label>
+    <input type="password" id="freeKeyInput" placeholder="AIza..." autocomplete="off" />
+    <div style="font-size: 10.5px; color: var(--text-sec); margin-top: 4px;">
+      Used for <b>2.5 Flash</b>. ~500 requests/day free. Create a Cloud project with <b>no billing</b> enabled.
+    </div>
+  </div>
+  <div>
+    <label>Paid key (billing enabled)</label>
+    <input type="password" id="paidKeyInput" placeholder="AIza..." autocomplete="off" />
+    <div style="font-size: 10.5px; color: var(--text-sec); margin-top: 4px;">
+      Required for <b>3.1 Flash</b> and <b>3 Pro</b> preview models. Also works as a fallback for 2.5 Flash (billed).
+    </div>
+  </div>
+  <div style="font-size: 11px; color: var(--text-sec);">
+    Get keys at <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a>.
+    Stored only on your machine.
+  </div>
+  <div class="settings-actions">
+    <button class="btn secondary" id="settingsCancel">Back</button>
+    <button class="btn" id="settingsSave">Save</button>
+  </div>
+</div>
+
+<!-- Main panel -->
+<div class="panel" id="mainPanel">
+  <div class="status" id="status"><span class="dot"></span><span id="statusText">Select a frame or image…</span></div>
+
+  <div id="errorBox" class="error hidden"></div>
+
+  <div>
+    <label>Prompt</label>
+    <textarea id="prompt" placeholder="Describe the image, or describe how to edit the selected image…"></textarea>
+  </div>
+
+  <div>
+    <label>Reference images (optional, up to 6)</label>
+    <div class="refs" id="refs">
+      <button class="add-ref" id="addRefBtn" title="Add reference image">+</button>
+    </div>
+    <input type="file" id="refFileInput" accept="image/*" multiple style="display:none" />
+  </div>
+
+  <div>
+    <label>Model</label>
+    <select id="model"></select>
+    <div id="modelHint" style="font-size: 10.5px; color: var(--text-sec); margin-top: 4px;"></div>
+  </div>
+
+  <div class="row">
+    <div class="col">
+      <label>Aspect ratio</label>
+      <div class="pills" id="ratioPills">
+        <div class="pill" data-ratio="1:1">1:1</div>
+        <div class="pill" data-ratio="16:9">16:9</div>
+        <div class="pill" data-ratio="9:16">9:16</div>
+      </div>
+    </div>
+    <div class="col">
+      <label>Quality</label>
+      <select id="quality"></select>
+    </div>
+  </div>
+
+  <label class="checkbox">
+    <input type="checkbox" id="keepSize" />
+    Keep current node size (don't resize)
+  </label>
+
+  <button class="btn" id="generateBtn" disabled>Generate</button>
+</div>
+
+<script>
+const BASE_SIZES = {
+  '1:1':  { w: 1024, h: 1024 },
+  '16:9': { w: 1920, h: 1080 },
+  '9:16': { w: 1080, h: 1920 }
+};
+
+// Ordered: cheap → expensive.
+// `qualities` is [{ value, label, approxCost }]. value=null means don't send imageSize.
+// kind: 'gemini' (generateContent, supports edit + refs) | 'imagen' (predict, text-only, cheaper).
+const MODELS = [
+  {
+    id: 'gemini-2.5-flash-image',
+    kind: 'gemini',
+    label: '2.5 Flash · Nano Banana (tries free)',
+    priceHint: 'Tries free tier first. Paid: $0.039 / image. Supports image editing & refs.',
+    qualities: [{ value: null, label: 'Standard · free or ~$0.039' }]
+  },
+  {
+    id: 'imagen-4.0-fast-generate-001',
+    kind: 'imagen',
+    label: 'Imagen 4 Fast · $0.02 / img',
+    priceHint: 'Paid only. $0.02 per image. Text-to-image only — no editing, no ref images.',
+    qualities: [{ value: null, label: 'Fixed · $0.02' }]
+  },
+  {
+    id: 'imagen-4.0-generate-001',
+    kind: 'imagen',
+    label: 'Imagen 4 · $0.04 / img',
+    priceHint: 'Paid only. $0.04 per image. Text-to-image only.',
+    qualities: [{ value: null, label: 'Fixed · $0.04' }]
+  },
+  {
+    id: 'imagen-4.0-ultra-generate-001',
+    kind: 'imagen',
+    label: 'Imagen 4 Ultra · $0.06 / img',
+    priceHint: 'Paid only. $0.06 per image. Highest Imagen quality. Text-to-image only.',
+    qualities: [{ value: null, label: 'Fixed · $0.06' }]
+  },
+  {
+    id: 'gemini-3.1-flash-image-preview',
+    kind: 'gemini',
+    label: '3.1 Flash · Nano Banana 2 (preview)',
+    priceHint: 'Paid only. $0.045–0.151 / image by size. Supports image editing.',
+    qualities: [
+      { value: '512', label: '0.5K · ~$0.045' },
+      { value: '1K',  label: '1K · ~$0.067' },
+      { value: '2K',  label: '2K · ~$0.101' },
+      { value: '4K',  label: '4K · ~$0.151' }
+    ]
+  },
+  {
+    id: 'gemini-3-pro-image-preview',
+    kind: 'gemini',
+    label: '3 Pro · Nano Banana Pro (preview)',
+    priceHint: 'Paid only. $0.134–0.24 / image. Highest Gemini quality. Supports editing.',
+    qualities: [
+      { value: '1K', label: '1K · ~$0.134' },
+      { value: '2K', label: '2K · ~$0.134' },
+      { value: '4K', label: '4K · ~$0.24' }
+    ]
+  }
+];
+
+const state = {
+  freeKey: '',
+  paidKey: '',
+  selection: null,   // { ok, kind, nodeId, width, height, detectedRatio, imageBase64?, mimeType? }
+  ratio: '1:1',
+  modelId: MODELS[0].id,
+  quality: MODELS[0].qualities[0].value,
+  refs: [],          // [{ base64, mimeType, url }]
+  generating: false,
+  pendingNodeId: null
+};
+
+// Pick the right key for the selected model. 2.5 Flash prefers free → falls back to paid.
+// Imagen and preview Gemini models require the paid key.
+function keyForCurrentModel() {
+  const m = currentModelSafe();
+  if (m && m.kind === 'imagen') return state.paidKey;
+  if (state.modelId === 'gemini-2.5-flash-image') return state.freeKey || state.paidKey;
+  return state.paidKey;
+}
+function currentModelSafe() { return MODELS.find(m => m.id === state.modelId); }
+function anyKeyPresent() { return !!(state.freeKey || state.paidKey); }
+
+const $ = (id) => document.getElementById(id);
+
+// --- Messaging ---
+function post(msg) { parent.postMessage({ pluginMessage: msg }, '*'); }
+
+window.onmessage = (event) => {
+  const msg = event.data.pluginMessage;
+  if (!msg) return;
+
+  if (msg.type === 'init-data') {
+    state.freeKey = msg.freeKey || '';
+    state.paidKey = msg.paidKey || '';
+    $('freeKeyInput').value = state.freeKey;
+    $('paidKeyInput').value = state.paidKey;
+    if (!anyKeyPresent()) openSettings();
+    updateModelHint();
+    updateGenerateBtn();
+  }
+
+  if (msg.type === 'selection') {
+    state.selection = msg.payload;
+    renderSelection();
+  }
+
+  if (msg.type === 'api-keys-saved') {
+    closeSettings();
+  }
+
+  if (msg.type === 'apply-done') {
+    setGenerating(false);
+    clearError();
+  }
+
+  if (msg.type === 'apply-error') {
+    setGenerating(false);
+    showError('Could not apply image: ' + msg.message);
+  }
+};
+
+post({ type: 'init' });
+
+// --- Settings ---
+function openSettings() { $('mainPanel').classList.add('hidden'); $('settingsPanel').classList.remove('hidden'); }
+function closeSettings() { $('settingsPanel').classList.add('hidden'); $('mainPanel').classList.remove('hidden'); updateGenerateBtn(); }
+$('settingsBtn').onclick = openSettings;
+$('settingsCancel').onclick = closeSettings;
+$('settingsSave').onclick = () => {
+  state.freeKey = $('freeKeyInput').value.trim();
+  state.paidKey = $('paidKeyInput').value.trim();
+  post({ type: 'save-api-keys', freeKey: state.freeKey, paidKey: state.paidKey });
+  updateModelHint();
+  updateGenerateBtn();
+};
+
+// --- Selection rendering ---
+function renderSelection() {
+  const s = state.selection;
+  const statusEl = $('status');
+  const textEl = $('statusText');
+  if (!s || !s.ok) {
+    statusEl.classList.remove('ok');
+    textEl.textContent = s ? s.reason : 'Select a frame or image…';
+  } else {
+    statusEl.classList.add('ok');
+    const m = currentModelSafe();
+    const isImagen = m && m.kind === 'imagen';
+    let kindLabel;
+    if (s.kind === 'image') {
+      kindLabel = isImagen ? 'Image selected · will REPLACE (Imagen is text-only)' : 'Image selected · will edit';
+    } else {
+      kindLabel = 'Frame selected · will generate';
+    }
+    textEl.textContent = `${kindLabel} (${s.width}×${s.height})`;
+    state.ratio = s.detectedRatio;
+    syncRatioPills();
+  }
+  updateGenerateBtn();
+}
+
+function syncRatioPills() {
+  document.querySelectorAll('#ratioPills .pill').forEach(p => {
+    p.classList.toggle('active', p.dataset.ratio === state.ratio);
+  });
+}
+
+document.querySelectorAll('#ratioPills .pill').forEach(p => {
+  p.onclick = () => { state.ratio = p.dataset.ratio; syncRatioPills(); };
+});
+
+// --- Model & quality ---
+function populateModels() {
+  const sel = $('model');
+  sel.innerHTML = '';
+  MODELS.forEach(m => {
+    const opt = document.createElement('option');
+    opt.value = m.id;
+    opt.textContent = m.label;
+    sel.appendChild(opt);
+  });
+  sel.value = state.modelId;
+  sel.onchange = () => {
+    state.modelId = sel.value;
+    populateQualities();
+    updateModelHint();
+  };
+  populateQualities();
+  updateModelHint();
+}
+
+function currentModel() { return MODELS.find(m => m.id === state.modelId) || MODELS[0]; }
+
+function populateQualities() {
+  const model = currentModel();
+  const sel = $('quality');
+  sel.innerHTML = '';
+  model.qualities.forEach(q => {
+    const opt = document.createElement('option');
+    opt.value = q.value === null ? '' : q.value;
+    opt.textContent = q.label;
+    sel.appendChild(opt);
+  });
+  // Preserve previous quality value if present in the new list
+  const prev = state.quality;
+  const match = model.qualities.find(q => (q.value || '') === (prev || ''));
+  state.quality = match ? match.value : model.qualities[0].value;
+  sel.value = state.quality === null ? '' : state.quality;
+  sel.onchange = () => { state.quality = sel.value === '' ? null : sel.value; };
+}
+
+function updateModelHint() {
+  const m = currentModel();
+  let keyNote = '';
+  if (m.kind === 'imagen') {
+    keyNote = state.paidKey ? ' · using PAID key' : ' · paid key required';
+  } else if (m.id === 'gemini-2.5-flash-image') {
+    if (state.freeKey) keyNote = ' · using FREE key';
+    else if (state.paidKey) keyNote = ' · no free key set — will bill your paid key';
+    else keyNote = ' · no key set';
+  } else {
+    keyNote = state.paidKey ? ' · using PAID key' : ' · paid key required';
+  }
+  $('modelHint').textContent = m.priceHint + keyNote;
+  updateGenerateBtn();
+  renderSelection();
+}
+
+populateModels();
+
+// --- Reference images ---
+$('addRefBtn').onclick = () => $('refFileInput').click();
+$('refFileInput').onchange = async (e) => {
+  const files = Array.from(e.target.files || []);
+  for (const file of files) {
+    if (state.refs.length >= 6) break;
+    const base64 = await fileToBase64(file);
+    state.refs.push({ base64, mimeType: file.type || 'image/png', url: URL.createObjectURL(file) });
+  }
+  $('refFileInput').value = '';
+  renderRefs();
+};
+
+function renderRefs() {
+  const container = $('refs');
+  container.querySelectorAll('.ref-thumb').forEach(n => n.remove());
+  const addBtn = $('addRefBtn');
+  state.refs.forEach((r, i) => {
+    const thumb = document.createElement('div');
+    thumb.className = 'ref-thumb';
+    thumb.innerHTML = `<img src="${r.url}" /><button class="x" data-i="${i}" title="Remove">✕</button>`;
+    thumb.querySelector('.x').onclick = (ev) => {
+      ev.stopPropagation();
+      state.refs.splice(i, 1);
+      renderRefs();
+    };
+    container.insertBefore(thumb, addBtn);
+  });
+  addBtn.style.display = state.refs.length >= 6 ? 'none' : 'flex';
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result;
+      const comma = result.indexOf(',');
+      resolve(result.slice(comma + 1));
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+// --- Generate ---
+$('prompt').addEventListener('input', updateGenerateBtn);
+
+function updateGenerateBtn() {
+  const hasSel = state.selection && state.selection.ok;
+  const hasPrompt = $('prompt').value.trim().length > 0;
+  const hasKey = !!keyForCurrentModel();
+  $('generateBtn').disabled = !(hasSel && hasPrompt && hasKey) || state.generating;
+}
+
+function setGenerating(on) {
+  state.generating = on;
+  const btn = $('generateBtn');
+  btn.innerHTML = on ? '<span class="spinner"></span>Generating…' : 'Generate';
+  updateGenerateBtn();
+}
+
+function showError(msg) { const b = $('errorBox'); b.textContent = msg; b.classList.remove('hidden'); }
+function clearError() { $('errorBox').classList.add('hidden'); }
+
+$('generateBtn').onclick = async () => {
+  clearError();
+  if (state.generating) return;
+  const prompt = $('prompt').value.trim();
+  const apiKey = keyForCurrentModel();
+  if (!prompt || !apiKey || !state.selection || !state.selection.ok) return;
+
+  const targetNodeId = state.selection.nodeId;
+  state.pendingNodeId = targetNodeId;
+  setGenerating(true);
+  post({ type: 'generate-start', nodeId: targetNodeId });
+
+  try {
+    const model = currentModel();
+    let url, body;
+
+    if (model.kind === 'imagen') {
+      url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.modelId)}:predict`;
+      body = {
+        instances: [{ prompt }],
+        parameters: {
+          sampleCount: 1,
+          aspectRatio: state.ratio,
+          personGeneration: 'allow_adult'
+        }
+      };
+    } else {
+      const parts = [];
+      if (state.selection.kind === 'image' && state.selection.imageBase64) {
+        parts.push({ inline_data: { mime_type: state.selection.mimeType || 'image/png', data: state.selection.imageBase64 } });
+      }
+      for (const r of state.refs) {
+        parts.push({ inline_data: { mime_type: r.mimeType, data: r.base64 } });
+      }
+      parts.push({ text: prompt });
+
+      const imageConfig = { aspectRatio: state.ratio };
+      if (state.quality) imageConfig.imageSize = state.quality;
+
+      url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.modelId)}:generateContent`;
+      body = {
+        contents: [{ parts }],
+        generationConfig: { responseModalities: ['IMAGE'], imageConfig }
+      };
+    }
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify(body)
+    });
+
+    const json = await res.json();
+
+    if (!res.ok) {
+      const apiMsg = json && json.error && json.error.message ? json.error.message : `HTTP ${res.status}`;
+      throw new Error(apiMsg);
+    }
+
+    let imageBase64 = null;
+    if (model.kind === 'imagen') {
+      const pred = json.predictions && json.predictions[0];
+      if (!pred) {
+        const blockReason = json.raiFilteredReason || (json.predictions && json.predictions[0] && json.predictions[0].raiFilteredReason);
+        throw new Error(blockReason || 'Imagen returned no prediction (likely safety filter).');
+      }
+      imageBase64 = pred.bytesBase64Encoded || (pred.image && pred.image.imageBytes) || null;
+      if (!imageBase64) throw new Error('Imagen response had no image bytes.');
+    } else {
+      if (json.promptFeedback && json.promptFeedback.blockReason) {
+        throw new Error('Blocked by safety filter: ' + json.promptFeedback.blockReason);
+      }
+      const candidate = json.candidates && json.candidates[0];
+      if (!candidate) throw new Error('No candidate returned by the model.');
+      const imgPart = (candidate.content && candidate.content.parts || []).find(p => p.inline_data || p.inlineData);
+      const inline = imgPart && (imgPart.inline_data || imgPart.inlineData);
+      if (!inline || !inline.data) {
+        const textPart = (candidate.content && candidate.content.parts || []).find(p => p.text);
+        throw new Error(textPart ? `Model returned text only: "${textPart.text.slice(0, 120)}"` : 'No image in response.');
+      }
+      imageBase64 = inline.data;
+    }
+
+    const keep = $('keepSize').checked;
+    const size = BASE_SIZES[state.ratio];
+    post({
+      type: 'apply-image',
+      nodeId: targetNodeId,
+      imageBase64,
+      resize: !keep,
+      targetWidth: size.w,
+      targetHeight: size.h
+    });
+  } catch (e) {
+    post({ type: 'generate-end' });
+    setGenerating(false);
+    showError(e.message || String(e));
+  }
+};
+</script>
+</body>
+</html>

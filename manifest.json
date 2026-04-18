@@ -1,0 +1,12 @@
+{
+  "name": "Gemini Image (Nano Banana)",
+  "id": "gemini-nano-banana-local",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": ["figma"],
+  "networkAccess": {
+    "allowedDomains": ["https://generativelanguage.googleapis.com"],
+    "reasoning": "Calls Google AI Studio Gemini image API to generate/edit images."
+  }
+}
