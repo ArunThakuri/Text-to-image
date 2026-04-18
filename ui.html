@@ -300,6 +300,15 @@ const MODELS = [
     qualities: [{ value: null, label: 'Standard · free or ~$0.039' }]
   },
   {
+    id: 'gemini-2.5-flash-image-paid',
+    apiId: 'gemini-2.5-flash-image',
+    kind: 'gemini',
+    forcePaid: true,
+    label: '2.5 Flash · Nano Banana (PAID · $0.039)',
+    priceHint: 'Paid only: $0.039 / image. Forces the paid key — useful when free quota is spent.',
+    qualities: [{ value: null, label: 'Standard · $0.039' }]
+  },
+  {
     id: 'imagen-4.0-fast-generate-001',
     kind: 'imagen',
     label: 'Imagen 4 Fast · $0.02 / img',
@@ -363,8 +372,10 @@ const state = {
 
 function keyForCurrentModel() {
   const m = currentModelSafe();
-  if (m && m.kind === 'imagen') return state.paidKey;
-  if (state.modelId === 'gemini-2.5-flash-image') return state.freeKey || state.paidKey;
+  if (!m) return '';
+  if (m.forcePaid) return state.paidKey;
+  if (m.kind === 'imagen') return state.paidKey;
+  if (m.id === 'gemini-2.5-flash-image') return state.freeKey || state.paidKey;
   return state.paidKey;
 }
 function currentModelSafe() { return MODELS.find(m => m.id === state.modelId); }
@@ -536,7 +547,9 @@ function populateQualities() {
 function updateModelHint() {
   const m = currentModel();
   let keyNote = '';
-  if (m.kind === 'imagen') {
+  if (m.forcePaid) {
+    keyNote = state.paidKey ? ' · using PAID key (forced)' : ' · paid key required';
+  } else if (m.kind === 'imagen') {
     keyNote = state.paidKey ? ' · using PAID key' : ' · paid key required';
   } else if (m.id === 'gemini-2.5-flash-image') {
     if (state.freeKey) keyNote = ' · using FREE key';
@@ -741,8 +754,9 @@ async function callModel(prompt, sourceNode) {
   const apiKey = keyForCurrentModel();
   let url, body;
 
+  const apiId = model.apiId || model.id;
   if (model.kind === 'imagen') {
-    url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.modelId)}:predict`;
+    url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(apiId)}:predict`;
     body = {
       instances: [{ prompt }],
       parameters: {
@@ -764,7 +778,7 @@ async function callModel(prompt, sourceNode) {
     const imageConfig = { aspectRatio: state.ratio };
     if (state.quality) imageConfig.imageSize = state.quality;
 
-    url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.modelId)}:generateContent`;
+    url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(apiId)}:generateContent`;
     body = {
       contents: [{ parts }],
       generationConfig: { responseModalities: ['IMAGE'], imageConfig }
