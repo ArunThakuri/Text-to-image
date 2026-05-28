@@ -208,8 +208,15 @@
       Required for <b>3.1 Flash</b> and <b>3 Pro</b> preview models. Also works as a fallback for 2.5 Flash (billed).
     </div>
   </div>
+  <div>
+    <label>OpenRouter key</label>
+    <input type="password" id="openrouterKeyInput" placeholder="sk-or-v1-..." autocomplete="off" />
+    <div class="hint-small">
+      Used for OpenRouter image models. Get a key at <a href="https://openrouter.ai/keys" target="_blank">openrouter.ai/keys</a>.
+    </div>
+  </div>
   <div class="hint-small">
-    Get keys at <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a>.
+    Google keys at <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a>.
     Stored only on your machine.
   </div>
   <div class="settings-actions">
@@ -247,8 +254,20 @@
   </div>
 
   <div>
+    <label>Provider</label>
+    <div class="pills" id="providerPills">
+      <div class="pill active" data-provider="google">Google</div>
+      <div class="pill" data-provider="openrouter">OpenRouter</div>
+    </div>
+  </div>
+
+  <div>
     <label>Model</label>
-    <select id="model"></select>
+    <div class="row" id="modelRow">
+      <div class="col"><select id="model"></select></div>
+      <button class="btn secondary hidden" id="refreshModelsBtn" title="Refresh model list from OpenRouter" style="width:auto; padding:6px 10px; font-size:11px;">Refresh</button>
+    </div>
+    <input type="text" id="customModelInput" class="hidden" placeholder="Enter model ID, e.g. google/gemini-2.5-flash-preview-05-20" />
     <div id="modelHint" class="hint-small"></div>
   </div>
 
@@ -291,9 +310,10 @@ const BASE_SIZES = {
   '9:16': { w: 1080, h: 1920 }
 };
 
-const MODELS = [
+const GOOGLE_MODELS = [
   {
     id: 'gemini-2.5-flash-image',
+    provider: 'google',
     kind: 'gemini',
     label: '2.5 Flash · Nano Banana (tries free)',
     priceHint: 'Tries free tier first. Paid: $0.039 / image. Supports image editing & refs.',
@@ -301,6 +321,7 @@ const MODELS = [
   },
   {
     id: 'gemini-2.5-flash-image-paid',
+    provider: 'google',
     apiId: 'gemini-2.5-flash-image',
     kind: 'gemini',
     forcePaid: true,
@@ -310,6 +331,7 @@ const MODELS = [
   },
   {
     id: 'imagen-4.0-fast-generate-001',
+    provider: 'google',
     kind: 'imagen',
     label: 'Imagen 4 Fast · $0.02 / img',
     priceHint: 'Paid only. $0.02 per image. Text-to-image only — no editing, no ref images.',
@@ -317,6 +339,7 @@ const MODELS = [
   },
   {
     id: 'imagen-4.0-generate-001',
+    provider: 'google',
     kind: 'imagen',
     label: 'Imagen 4 · $0.04 / img',
     priceHint: 'Paid only. $0.04 per image. Text-to-image only.',
@@ -324,6 +347,7 @@ const MODELS = [
   },
   {
     id: 'imagen-4.0-ultra-generate-001',
+    provider: 'google',
     kind: 'imagen',
     label: 'Imagen 4 Ultra · $0.06 / img',
     priceHint: 'Paid only. $0.06 per image. Highest Imagen quality. Text-to-image only.',
@@ -331,6 +355,7 @@ const MODELS = [
   },
   {
     id: 'gemini-3.1-flash-image-preview',
+    provider: 'google',
     kind: 'gemini',
     label: '3.1 Flash · Nano Banana 2 (preview)',
     priceHint: 'Paid only. $0.045–0.151 / image by size. Supports image editing.',
@@ -343,6 +368,7 @@ const MODELS = [
   },
   {
     id: 'gemini-3-pro-image-preview',
+    provider: 'google',
     kind: 'gemini',
     label: '3 Pro · Nano Banana Pro (preview)',
     priceHint: 'Paid only. $0.134–0.24 / image. Highest Gemini quality. Supports editing.',
@@ -354,32 +380,147 @@ const MODELS = [
   }
 ];
 
+// Starter OpenRouter models known to support image generation.
+// Users can refresh from the API or type a custom model ID.
+const OPENROUTER_STARTERS = [
+  {
+    id: 'google/gemini-2.5-flash-preview-05-20',
+    provider: 'openrouter',
+    kind: 'openrouter',
+    label: 'Gemini 2.5 Flash (OpenRouter)',
+    priceHint: 'OpenRouter — pricing varies by model. Multimodal, may generate images.',
+    qualities: [{ value: null, label: 'Default' }]
+  },
+  {
+    id: 'google/gemini-2.5-pro-preview-05-06',
+    provider: 'openrouter',
+    kind: 'openrouter',
+    label: 'Gemini 2.5 Pro (OpenRouter)',
+    priceHint: 'OpenRouter — pricing varies by model. Multimodal, may generate images.',
+    qualities: [{ value: null, label: 'Default' }]
+  },
+  // Recraft models
+  {
+    id: 'recraft/recraft-v4.1-pro-vector',
+    provider: 'openrouter',
+    kind: 'openrouter',
+    label: 'Recraft v4.1 Pro Vector',
+    priceHint: 'OpenRouter — Returns editable SVG vector graphics.',
+    qualities: [{ value: null, label: 'Default' }]
+  },
+  {
+    id: 'recraft/recraft-v4.1-pro',
+    provider: 'openrouter',
+    kind: 'openrouter',
+    label: 'Recraft v4.1 Pro',
+    priceHint: 'OpenRouter — High-quality raster image generation.',
+    qualities: [{ value: null, label: 'Default' }]
+  },
+  {
+    id: 'recraft/recraft-v4.1',
+    provider: 'openrouter',
+    kind: 'openrouter',
+    label: 'Recraft v4.1',
+    priceHint: 'OpenRouter — General image generation.',
+    qualities: [{ value: null, label: 'Default' }]
+  },
+  {
+    id: 'recraft/recraft-v4',
+    provider: 'openrouter',
+    kind: 'openrouter',
+    label: 'Recraft v4',
+    priceHint: 'OpenRouter — Image generation.',
+    qualities: [{ value: null, label: 'Default' }]
+  },
+  {
+    id: 'recraft/recraft-v3.5',
+    provider: 'openrouter',
+    kind: 'openrouter',
+    label: 'Recraft v3.5',
+    priceHint: 'OpenRouter — Image generation.',
+    qualities: [{ value: null, label: 'Default' }]
+  },
+  {
+    id: 'recraft/recraft-v3.5-zerobg',
+    provider: 'openrouter',
+    kind: 'openrouter',
+    label: 'Recraft v3.5 ZeroBG',
+    priceHint: 'OpenRouter — Image generation with transparent background.',
+    qualities: [{ value: null, label: 'Default' }]
+  },
+  {
+    id: 'recraft/recraft-v3',
+    provider: 'openrouter',
+    kind: 'openrouter',
+    label: 'Recraft v3',
+    priceHint: 'OpenRouter — Image generation.',
+    qualities: [{ value: null, label: 'Default' }]
+  },
+  {
+    id: 'recraft/recraft-v3-zerobg',
+    provider: 'openrouter',
+    kind: 'openrouter',
+    label: 'Recraft v3 ZeroBG',
+    priceHint: 'OpenRouter — Image generation with transparent background.',
+    qualities: [{ value: null, label: 'Default' }]
+  },
+  {
+    id: 'recraft/recraft-v2',
+    provider: 'openrouter',
+    kind: 'openrouter',
+    label: 'Recraft v2',
+    priceHint: 'OpenRouter — Image generation.',
+    qualities: [{ value: null, label: 'Default' }]
+  }
+];
+
+const MODELS = [...GOOGLE_MODELS, ...OPENROUTER_STARTERS];
+
 const state = {
   freeKey: '',
   paidKey: '',
+  openrouterKey: '',
+  provider: 'google',
   selection: { ok: false, nodes: [] },
   ratio: '1:1',
-  modelId: MODELS[0].id,
-  quality: MODELS[0].qualities[0].value,
+  modelId: GOOGLE_MODELS[0].id,
+  quality: GOOGLE_MODELS[0].qualities[0].value,
   refs: [],
   useViews: false,
   generating: false,
   pendingApplies: new Set(),
   history: [],
   activePanel: 'main',
-  pendingCloneResolvers: new Map() // requestId -> {resolve, reject}
+  pendingCloneResolvers: new Map(), // requestId -> {resolve, reject}
+  openrouterModels: [], // fetched from API
+  customModelId: ''
 };
 
 function keyForCurrentModel() {
   const m = currentModelSafe();
   if (!m) return '';
+  if (m.provider === 'openrouter') return state.openrouterKey;
   if (m.forcePaid) return state.paidKey;
   if (m.kind === 'imagen') return state.paidKey;
   if (m.id === 'gemini-2.5-flash-image') return state.freeKey || state.paidKey;
   return state.paidKey;
 }
-function currentModelSafe() { return MODELS.find(m => m.id === state.modelId); }
-function anyKeyPresent() { return !!(state.freeKey || state.paidKey); }
+function currentModelSafe() {
+  if (state.provider === 'openrouter' && state.modelId === '__custom__') {
+    const id = state.customModelId || $('customModelInput').value.trim();
+    return {
+      id,
+      provider: 'openrouter',
+      kind: 'openrouter',
+      label: id || 'Custom model',
+      priceHint: 'OpenRouter custom model.',
+      qualities: [{ value: null, label: 'Default' }]
+    };
+  }
+  const all = [...MODELS, ...state.openrouterModels];
+  return all.find(m => m.id === state.modelId);
+}
+function anyKeyPresent() { return !!(state.freeKey || state.paidKey || state.openrouterKey); }
 
 const $ = (id) => document.getElementById(id);
 
@@ -392,9 +533,13 @@ window.onmessage = (event) => {
   if (msg.type === 'init-data') {
     state.freeKey = msg.freeKey || '';
     state.paidKey = msg.paidKey || '';
+    state.openrouterKey = msg.openrouterKey || '';
+    state.customModelId = msg.openrouterCustomModelId || '';
     state.history = Array.isArray(msg.history) ? msg.history : [];
     $('freeKeyInput').value = state.freeKey;
     $('paidKeyInput').value = state.paidKey;
+    $('openrouterKeyInput').value = state.openrouterKey;
+    $('customModelInput').value = state.customModelId;
     if (!anyKeyPresent()) showPanel('settings');
     updateModelHint();
     updateGenerateBtn();
@@ -457,9 +602,100 @@ $('settingsCancel').onclick = () => showPanel('main');
 $('settingsSave').onclick = () => {
   state.freeKey = $('freeKeyInput').value.trim();
   state.paidKey = $('paidKeyInput').value.trim();
-  post({ type: 'save-api-keys', freeKey: state.freeKey, paidKey: state.paidKey });
+  state.openrouterKey = $('openrouterKeyInput').value.trim();
+  state.customModelId = $('customModelInput').value.trim();
+  post({
+    type: 'save-api-keys',
+    freeKey: state.freeKey,
+    paidKey: state.paidKey,
+    openrouterKey: state.openrouterKey,
+    openrouterCustomModelId: state.customModelId
+  });
   updateModelHint();
   updateGenerateBtn();
+};
+
+// --- Provider toggle ---
+function syncProviderPills() {
+  document.querySelectorAll('#providerPills .pill').forEach(p => {
+    p.classList.toggle('active', p.dataset.provider === state.provider);
+  });
+}
+
+document.querySelectorAll('#providerPills .pill').forEach(p => {
+  p.onclick = () => {
+    if (state.provider === p.dataset.provider) return;
+    state.provider = p.dataset.provider;
+    syncProviderPills();
+    populateModels();
+    updateProviderUI();
+    updateModelHint();
+    updateGenerateBtn();
+    renderSelection();
+  };
+});
+
+function updateProviderUI() {
+  const isOR = state.provider === 'openrouter';
+  $('refreshModelsBtn').classList.toggle('hidden', !isOR);
+  $('customModelInput').classList.toggle('hidden', !(isOR && state.modelId === '__custom__'));
+}
+
+$('refreshModelsBtn').onclick = async () => {
+  if (!state.openrouterKey) {
+    showError('Set your OpenRouter key in Settings first.');
+    showPanel('settings');
+    return;
+  }
+  $('refreshModelsBtn').textContent = 'Refreshing…';
+  $('refreshModelsBtn').disabled = true;
+  clearError();
+  try {
+    const res = await fetch('https://openrouter.ai/api/v1/models');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    const list = Array.isArray(json.data) ? json.data : [];
+    // Strict filter: only keep models whose ID/name strongly suggests image generation.
+    const textExcludes = /embed|embedding|classifier|moderation|tts|whisper|speech|translation|compress|reward|judge|scorer|rerank|instruct|vision/i;
+    const imagePatterns = [
+      /flux/i, /dall[._-]?e/i, /imagen/i, /stable[._-]?diffusion/i, /sdxl/i, /sd-?3/i,
+      /playground[._-]?v[23]/i, /ideogram/i, /recraft/i, /kandinsky/i, /deepfloyd/i,
+      /cogview/i, /wuerstchen/i, /emu/i, /gpt-image/i, /grok-image/i, /pixelart/i,
+      /auto-painter/i, /realvisxl/i, /dreamshaper/i, /juggernaut/i, /absolutereality/i,
+      /epicrealism/i, /cyberrealistic/i, /deliberate/i, /rev-animated/i, /anything-v/i,
+      /meina/i, /counterfeit/i, /aom3/i, /basilisk/i
+    ];
+    const geminiImageIds = /gemini-[23].*image|gemini-2\.5-(flash|pro).*preview|gemini-3\./i;
+
+    const filtered = list.filter(m => {
+      const id = (m.id || '').toLowerCase();
+      const name = (m.name || '').toLowerCase();
+      const haystack = id + ' ' + name;
+      // Exclude obvious text/audio/utility models.
+      if (textExcludes.test(haystack)) return false;
+      // Known image-gen families.
+      if (imagePatterns.some(p => p.test(haystack))) return true;
+      // Specific Gemini models known to output images.
+      if (id.startsWith('google/gemini') && geminiImageIds.test(haystack)) return true;
+      return false;
+    }).sort((a, b) => (a.id || '').localeCompare(b.id || ''));
+
+    state.openrouterModels = filtered.map(m => ({
+      id: m.id,
+      provider: 'openrouter',
+      kind: 'openrouter',
+      label: (m.name || m.id),
+      priceHint: `OpenRouter — ${m.pricing ? `prompt $${m.pricing.prompt}/tok, completion $${m.pricing.completion}/tok` : 'pricing varies'}`,
+      qualities: [{ value: null, label: 'Default' }]
+    }));
+    populateModels();
+    updateModelHint();
+  } catch (e) {
+    showError('Could not fetch OpenRouter models: ' + (e.message || String(e)));
+  } finally {
+    $('refreshModelsBtn').textContent = 'Refresh';
+    $('refreshModelsBtn').disabled = false;
+  }
 };
 
 // --- Selection rendering ---
@@ -480,7 +716,13 @@ function renderSelection() {
     const n = s.nodes[0];
     let kindLabel;
     if (n.kind === 'image') {
-      kindLabel = isImagen ? 'Image selected · will REPLACE (Imagen is text-only)' : 'Image selected · will edit';
+      if (isImagen) {
+        kindLabel = 'Image selected · will REPLACE (Imagen is text-only)';
+      } else if (m && m.provider === 'openrouter') {
+        kindLabel = 'Image selected · will edit (model-dependent)';
+      } else {
+        kindLabel = 'Image selected · will edit';
+      }
     } else {
       kindLabel = 'Frame selected · will generate';
     }
@@ -506,18 +748,47 @@ document.querySelectorAll('#ratioPills .pill').forEach(p => {
 });
 
 // --- Model & quality ---
+function providerModels() {
+  if (state.provider === 'openrouter') {
+    return [...OPENROUTER_STARTERS, ...state.openrouterModels];
+  }
+  return GOOGLE_MODELS;
+}
+
 function populateModels() {
   const sel = $('model');
   sel.innerHTML = '';
-  MODELS.forEach(m => {
+  const models = providerModels();
+  models.forEach(m => {
     const opt = document.createElement('option');
     opt.value = m.id;
     opt.textContent = m.label;
     sel.appendChild(opt);
   });
-  sel.value = state.modelId;
+  if (state.provider === 'openrouter') {
+    const custom = document.createElement('option');
+    custom.value = '__custom__';
+    custom.textContent = 'Other model ID…';
+    sel.appendChild(custom);
+  }
+  // Try to keep current model if it exists in new list, otherwise pick first.
+  const available = models.map(m => m.id);
+  if (available.includes(state.modelId)) {
+    sel.value = state.modelId;
+  } else if (state.provider === 'openrouter' && state.modelId === '__custom__') {
+    sel.value = '__custom__';
+  } else {
+    state.modelId = models[0] ? models[0].id : '';
+    sel.value = state.modelId;
+  }
   sel.onchange = () => {
     state.modelId = sel.value;
+    if (state.provider === 'openrouter' && state.modelId === '__custom__') {
+      $('customModelInput').classList.remove('hidden');
+      if (state.customModelId) $('customModelInput').value = state.customModelId;
+    } else {
+      $('customModelInput').classList.add('hidden');
+    }
     populateQualities();
     updateModelHint();
   };
@@ -525,7 +796,20 @@ function populateModels() {
   updateModelHint();
 }
 
-function currentModel() { return MODELS.find(m => m.id === state.modelId) || MODELS[0]; }
+function currentModel() {
+  if (state.provider === 'openrouter' && state.modelId === '__custom__') {
+    const id = $('customModelInput').value.trim() || state.customModelId;
+    return {
+      id,
+      provider: 'openrouter',
+      kind: 'openrouter',
+      label: id || 'Custom model',
+      priceHint: 'OpenRouter custom model.',
+      qualities: [{ value: null, label: 'Default' }]
+    };
+  }
+  return providerModels().find(m => m.id === state.modelId) || GOOGLE_MODELS[0];
+}
 
 function populateQualities() {
   const model = currentModel();
@@ -547,7 +831,9 @@ function populateQualities() {
 function updateModelHint() {
   const m = currentModel();
   let keyNote = '';
-  if (m.forcePaid) {
+  if (m.provider === 'openrouter') {
+    keyNote = state.openrouterKey ? ' · using OpenRouter key' : ' · OpenRouter key required';
+  } else if (m.forcePaid) {
     keyNote = state.paidKey ? ' · using PAID key (forced)' : ' · paid key required';
   } else if (m.kind === 'imagen') {
     keyNote = state.paidKey ? ' · using PAID key' : ' · paid key required';
@@ -564,6 +850,8 @@ function updateModelHint() {
 }
 
 populateModels();
+syncProviderPills();
+updateProviderUI();
 
 // --- Reference images ---
 $('addRefBtn').onclick = () => $('refFileInput').click();
@@ -652,6 +940,44 @@ function fileToBase64(file) {
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result;
+      const comma = result.indexOf(',');
+      resolve(result.slice(comma + 1));
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+function isSvgString(str) {
+  if (typeof str !== 'string') return false;
+  const trimmed = str.trim();
+  return /^<svg\b/i.test(trimmed) || /^<\?xml\b/i.test(trimmed) || (/<svg\b/i).test(trimmed.slice(0, 500));
+}
+
+async function svgStringToPng(svgString, width, height) {
+  const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const img = new Image();
+  img.src = url;
+  await new Promise((resolve, reject) => {
+    img.onload = resolve;
+    img.onerror = () => reject(new Error('SVG to canvas decode failed'));
+  });
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, width, height);
+  const dataUrl = canvas.toDataURL('image/png');
+  URL.revokeObjectURL(url);
+  return dataUrl.split(',')[1];
 }
 
 // --- Views control ---
@@ -765,6 +1091,31 @@ async function callModel(prompt, sourceNode) {
         personGeneration: 'allow_adult'
       }
     };
+  } else if (model.kind === 'openrouter') {
+    const messages = [];
+    const content = [];
+    if (sourceNode && sourceNode.kind === 'image' && sourceNode.imageBase64) {
+      content.push({
+        type: 'image_url',
+        image_url: { url: `data:${sourceNode.mimeType || 'image/png'};base64,${sourceNode.imageBase64}` }
+      });
+    }
+    for (const r of state.refs) {
+      content.push({
+        type: 'image_url',
+        image_url: { url: `data:${r.mimeType};base64,${r.base64}` }
+      });
+    }
+    content.push({ type: 'text', text: prompt });
+    messages.push({ role: 'user', content });
+
+    url = 'https://openrouter.ai/api/v1/chat/completions';
+    body = {
+      model: apiId,
+      messages,
+      max_tokens: 4096,
+      temperature: 0.7
+    };
   } else {
     const parts = [];
     if (sourceNode && sourceNode.kind === 'image' && sourceNode.imageBase64) {
@@ -785,16 +1136,29 @@ async function callModel(prompt, sourceNode) {
     };
   }
 
-  const res = await fetch(url, {
+  const fetchOpts = {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body)
-  });
+  };
+  if (model.kind === 'openrouter') {
+    fetchOpts.headers['Authorization'] = `Bearer ${apiKey}`;
+    fetchOpts.headers['HTTP-Referer'] = 'https://figma.com';
+    fetchOpts.headers['X-Title'] = 'Figma Text-to-Image Plugin';
+  } else {
+    fetchOpts.headers['x-goog-api-key'] = apiKey;
+  }
+
+  const res = await fetch(url, fetchOpts);
   const json = await res.json();
 
   if (!res.ok) {
     const apiMsg = json && json.error && json.error.message ? json.error.message : `HTTP ${res.status}`;
     throw new Error(apiMsg);
+  }
+
+  if (model.kind === 'openrouter') {
+    console.log('OpenRouter response:', JSON.stringify(json, null, 2).slice(0, 4000));
   }
 
   if (model.kind === 'imagen') {
@@ -805,6 +1169,23 @@ async function callModel(prompt, sourceNode) {
     const b64 = pred.bytesBase64Encoded || (pred.image && pred.image.imageBytes) || null;
     if (!b64) throw new Error('Imagen response had no image bytes.');
     return b64;
+  }
+
+  if (model.kind === 'openrouter') {
+    const result = extractImageFromOpenRouterResponse(json);
+    // If the result looks like a plain URL (not base64), fetch it.
+    if (/^https?:\/\//i.test(result)) {
+      try {
+        const imgRes = await fetch(result);
+        if (!imgRes.ok) throw new Error(`Fetch image failed: ${imgRes.status}`);
+        const blob = await imgRes.blob();
+        const base64 = await blobToBase64(blob);
+        return base64;
+      } catch (e) {
+        throw new Error('Model returned an image URL but fetching failed: ' + e.message);
+      }
+    }
+    return result;
   }
 
   if (json.promptFeedback && json.promptFeedback.blockReason) {
@@ -821,6 +1202,292 @@ async function callModel(prompt, sourceNode) {
   return inline.data;
 }
 
+function stripMarkdownCodeBlocks(str) {
+  if (typeof str !== 'string') return str;
+  // Remove ```svg ... ``` or ```xml ... ``` wrappers.
+  return str.replace(/```[a-z]*\n?([\s\S]*?)```/gi, '$1').trim();
+}
+
+function maybeDecodeSvgBase64(str) {
+  if (typeof str !== 'string') return null;
+  // Markdown image with SVG mime type: ![alt](data:image/svg+xml;base64,...)
+  const svgMd = str.match(/!\[.*?\]\((data:image\/svg\+xml(?:;[^)]*)?;base64,([A-Za-z0-9+/=\s]+))\)/i);
+  if (svgMd) {
+    try {
+      const decoded = atob(cleanBase64(svgMd[2]));
+      if (isSvgString(decoded)) return decoded;
+    } catch (e) {}
+  }
+  // Plain data URL for SVG (base64).
+  const svgUrl = str.match(/^data:image\/svg\+xml(?:;[^,]*)?;base64,\s*([A-Za-z0-9+/=\s]+)/i);
+  if (svgUrl) {
+    try {
+      const decoded = atob(cleanBase64(svgUrl[1]));
+      if (isSvgString(decoded)) return decoded;
+    } catch (e) {}
+  }
+  // Inline SVG data URL (not base64): data:image/svg+xml,<svg...>
+  const inlineSvg = str.match(/data:image\/svg\+xml(?:;[^,]*)?,\s*(<svg[\s\S]*?<\/svg>)/i);
+  if (inlineSvg) {
+    const decoded = decodeURIComponent(inlineSvg[1]);
+    if (isSvgString(decoded)) return decoded;
+  }
+  return null;
+}
+
+function extractImageFromOpenRouterResponse(json) {
+  const choice = json.choices && json.choices[0];
+  if (!choice) throw new Error('No response from model.');
+
+  // Some APIs return delta instead of message (partial/streaming-like).
+  const message = choice.message || choice.delta;
+  if (!message) throw new Error('No message in response.');
+
+  // --- SVG detection (priority 1) ---
+  // 0a. choice.text as raw SVG.
+  if (typeof choice.text === 'string' && choice.text.trim()) {
+    const stripped = stripMarkdownCodeBlocks(choice.text.trim());
+    if (isSvgString(stripped)) return stripped;
+    const decodedSvg = maybeDecodeSvgBase64(choice.text.trim());
+    if (decodedSvg) return decodedSvg;
+  }
+
+  // 0b. message.content as string — raw SVG or base64-encoded SVG.
+  if (typeof message.content === 'string' && message.content.trim()) {
+    const stripped = stripMarkdownCodeBlocks(message.content.trim());
+    if (isSvgString(stripped)) return stripped;
+    const decodedSvg = maybeDecodeSvgBase64(message.content.trim());
+    if (decodedSvg) return decodedSvg;
+  }
+
+  // 0c. message.content as array — look for text parts that are SVG.
+  if (Array.isArray(message.content)) {
+    for (const part of message.content) {
+      if (part.type === 'text' && part.text) {
+        const stripped = stripMarkdownCodeBlocks(part.text.trim());
+        if (isSvgString(stripped)) return stripped;
+        const decodedSvg = maybeDecodeSvgBase64(part.text.trim());
+        if (decodedSvg) return decodedSvg;
+      }
+    }
+  }
+
+  // --- message.images (Recraft and some other providers) ---
+  // Checked after content-based SVG, but before raster-only paths.
+  if (Array.isArray(message.images) && message.images.length) {
+    for (const img of message.images) {
+      const url = img && img.image_url && img.image_url.url;
+      if (url) {
+        const svgFromUrl = maybeDecodeSvgBase64(url);
+        if (svgFromUrl) return svgFromUrl;
+        const b64 = extractBase64FromDataUrl(url);
+        if (b64) return cleanBase64(b64);
+        if (isSvgString(url)) return url;
+        if (/^https?:\/\//i.test(url)) {
+          throw new Error('Model returned an external image URL which the plugin cannot fetch: ' + url.slice(0, 120));
+        }
+      }
+      const data = img && img.data;
+      if (data) {
+        if (isSvgString(data)) return data;
+        const b64 = extractBase64FromDataUrl(data);
+        if (b64) return cleanBase64(b64);
+      }
+    }
+  }
+
+  // --- Raster image extraction (priority 2) ---
+  // 1. content as an array of parts (OpenAI multimodal style).
+  if (Array.isArray(message.content)) {
+    for (const part of message.content) {
+      if (part.type === 'image_url' && part.image_url && part.image_url.url) {
+        const url = part.image_url.url;
+        const b64 = extractBase64FromDataUrl(url);
+        if (b64) return cleanBase64(b64);
+        if (/^https?:\/\//i.test(url)) {
+          throw new Error('Model returned an external image URL which the plugin cannot fetch: ' + url.slice(0, 120));
+        }
+      }
+      if (part.type === 'image' && part.image && part.image.url) {
+        const b64 = extractBase64FromDataUrl(part.image.url);
+        if (b64) return cleanBase64(b64);
+      }
+    }
+  }
+
+  // 2. content as a string — raster images.
+  if (typeof message.content === 'string' && message.content.trim()) {
+    const content = message.content;
+    // Markdown image syntax: ![alt](data:image/png;base64,...)
+    const mdMatch = content.match(/!\[.*?\]\((data:image\/(?!svg\+xml)[a-zA-Z0-9+.-]+;base64,([A-Za-z0-9+/=]+))\)/);
+    if (mdMatch) return cleanBase64(mdMatch[2]);
+
+    // Raw base64 block.
+    const cleaned = cleanBase64(content);
+    if (cleaned.length > 200) return cleaned;
+
+    // External image URL in plain text.
+    const urlMatch = content.match(/https?:\/\/[^\s)]+\.(?:png|jpg|jpeg|gif|webp)/i);
+    if (urlMatch) {
+      throw new Error('Model returned an external image URL which the plugin cannot fetch: ' + urlMatch[0].slice(0, 120));
+    }
+  }
+
+  // 3. Older APIs: choice.text as raster.
+  if (typeof choice.text === 'string' && choice.text.trim()) {
+    const b64 = extractBase64FromDataUrl(choice.text.trim());
+    if (b64) return cleanBase64(b64);
+    const cleaned = cleanBase64(choice.text.trim());
+    if (cleaned.length > 200) return cleaned;
+  }
+
+  // 4. tool_calls / function_call that might carry image data.
+  if (message.tool_calls && message.tool_calls.length) {
+    for (const tc of message.tool_calls) {
+      const args = tc.function && tc.function.arguments;
+      if (args) {
+        try {
+          const parsed = typeof args === 'string' ? JSON.parse(args) : args;
+          // First check for SVG in the parsed object.
+          const svgStr = findAnySvgInObject(parsed);
+          if (svgStr) return svgStr;
+          const b64 = findAnyBase64InObject(parsed);
+          if (b64) return b64;
+        } catch (e) {}
+      }
+    }
+  }
+  if (message.function_call) {
+    try {
+      const parsed = typeof message.function_call.arguments === 'string'
+        ? JSON.parse(message.function_call.arguments)
+        : message.function_call.arguments;
+      const svgStr = findAnySvgInObject(parsed);
+      if (svgStr) return svgStr;
+      const b64 = findAnyBase64InObject(parsed);
+      if (b64) return b64;
+    } catch (e) {}
+  }
+
+  // 5. custom fields.
+  const custom = message.custom_content || message.customContent || {};
+  const customImages = custom.images || custom.image || [];
+  if (Array.isArray(customImages) && customImages[0]) {
+    const first = customImages[0];
+    if (typeof first === 'string') {
+      const b64 = extractBase64FromDataUrl(first);
+      if (b64) return cleanBase64(b64);
+      if (isSvgString(first)) return first;
+      if (/^https?:\/\//i.test(first)) {
+        throw new Error('Model returned an external image URL which the plugin cannot fetch: ' + first.slice(0, 120));
+      }
+      const cleaned = cleanBase64(first);
+      if (cleaned.length > 200) return cleaned;
+    }
+    if (first && first.data) {
+      if (isSvgString(first.data)) return first.data;
+      return cleanBase64(first.data);
+    }
+    if (first && first.url) {
+      const b64 = extractBase64FromDataUrl(first.url);
+      if (b64) return cleanBase64(b64);
+      if (isSvgString(first.url)) return first.url;
+      if (/^https?:\/\//i.test(first.url)) {
+        throw new Error('Model returned an external image URL which the plugin cannot fetch: ' + first.url.slice(0, 120));
+      }
+    }
+  }
+
+  // 6. Some APIs put the result in a top-level field.
+  for (const key of ['output', 'result', 'data', 'image', 'generated_image', 'b64_json']) {
+    if (json[key]) {
+      const svgStr = findAnySvgInObject(json[key]);
+      if (svgStr) return svgStr;
+      const b64 = findAnyBase64InObject(json[key]);
+      if (b64) return b64;
+    }
+  }
+
+  // 7. Deep scan the whole response object.
+  const svgStr = findAnySvgInObject(json);
+  if (svgStr) return svgStr;
+  const deepB64 = findAnyBase64InObject(json);
+  if (deepB64) return cleanBase64(deepB64);
+
+  // If nothing matched, surface useful info.
+  let text;
+  if (typeof message.content === 'string') {
+    text = message.content.trim().slice(0, 300) || 'empty response';
+  } else if (message.content === null || message.content === undefined) {
+    text = 'empty response';
+  } else {
+    text = 'non-string content: ' + JSON.stringify(message.content).slice(0, 200);
+  }
+  throw new Error('No image found. Model returned: "' + text + '"');
+}
+
+function findAnySvgInObject(obj, depth = 0) {
+  if (depth > 8) return null;
+  if (typeof obj === 'string') {
+    const stripped = stripMarkdownCodeBlocks(obj);
+    if (isSvgString(stripped)) return stripped;
+    const decoded = maybeDecodeSvgBase64(obj);
+    if (decoded) return decoded;
+    return null;
+  }
+  if (Array.isArray(obj)) {
+    for (const item of obj) {
+      const found = findAnySvgInObject(item, depth + 1);
+      if (found) return found;
+    }
+  }
+  if (obj && typeof obj === 'object') {
+    for (const key of Object.keys(obj)) {
+      const found = findAnySvgInObject(obj[key], depth + 1);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function extractBase64FromDataUrl(str) {
+  if (typeof str !== 'string') return null;
+  // Lenient: allow spaces/newlines after the comma, and after the base64 too.
+  const m = str.match(/^data:image\/[a-zA-Z0-9+.-]+;base64,\s*([A-Za-z0-9+/=\s]+)$/);
+  if (m) return m[1].replace(/\s/g, '');
+  return null;
+}
+
+function cleanBase64(str) {
+  if (typeof str !== 'string') return '';
+  return str.replace(/\s/g, '').replace(/[^A-Za-z0-9+/=]/g, '');
+}
+
+function findAnyBase64InObject(obj, depth = 0) {
+  if (depth > 8) return null;
+  if (typeof obj === 'string') {
+    const b64 = extractBase64FromDataUrl(obj);
+    if (b64) return cleanBase64(b64);
+    // Long base64-looking string.
+    const cleaned = cleanBase64(obj);
+    if (cleaned.length > 200) return cleaned;
+    return null;
+  }
+  if (Array.isArray(obj)) {
+    for (const item of obj) {
+      const found = findAnyBase64InObject(item, depth + 1);
+      if (found) return found;
+    }
+  }
+  if (obj && typeof obj === 'object') {
+    for (const key of Object.keys(obj)) {
+      const found = findAnyBase64InObject(obj[key], depth + 1);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
 $('generateBtn').onclick = async () => {
   clearError();
   if (state.generating) return;
@@ -828,6 +1495,13 @@ $('generateBtn').onclick = async () => {
   const apiKey = keyForCurrentModel();
   const nodes = (state.selection && state.selection.nodes) || [];
   if (!basePrompt || !apiKey || nodes.length === 0) return;
+  if (state.provider === 'openrouter' && state.modelId === '__custom__') {
+    state.customModelId = $('customModelInput').value.trim();
+    if (!state.customModelId) {
+      showError('Enter a model ID for the custom OpenRouter model.');
+      return;
+    }
+  }
 
   // Build tasks: { targetNodeId, prompt, source }
   let tasks = [];
@@ -870,18 +1544,50 @@ $('generateBtn').onclick = async () => {
 
   for (const task of tasks) {
     try {
-      const imageBase64 = await callModel(task.prompt, task.source);
-      post({
-        type: 'apply-image',
-        nodeId: task.targetNodeId,
-        imageBase64,
-        resize: !keep,
-        targetWidth: size.w,
-        targetHeight: size.h
-      });
+      let result = await callModel(task.prompt, task.source);
+      let isSvg = isSvgString(result);
+      // Fallback: if it looks like base64, try decoding to see if it's an SVG.
+      if (!isSvg && typeof result === 'string' && /^[A-Za-z0-9+/=\s]+$/.test(result)) {
+        try {
+          const decoded = atob(cleanBase64(result));
+          if (isSvgString(decoded)) {
+            result = decoded;
+            isSvg = true;
+          }
+        } catch (e) {}
+      }
+      if (isSvg) {
+        post({
+          type: 'apply-svg',
+          nodeId: task.targetNodeId,
+          svgString: result,
+          resize: !keep,
+          targetWidth: size.w,
+          targetHeight: size.h
+        });
+      } else {
+        post({
+          type: 'apply-image',
+          nodeId: task.targetNodeId,
+          imageBase64: result,
+          resize: !keep,
+          targetWidth: size.w,
+          targetHeight: size.h
+        });
+      }
       // Save to history (async, non-blocking for the next task).
       try {
-        const thumb = await makeThumb(imageBase64, 'image/png', 768, 0.82);
+        let thumb;
+        if (isSvg) {
+          // Render SVG at thumbnail size for the history JPEG.
+          const thumbDim = 768;
+          const aspect = size.w / size.h;
+          const tw = aspect >= 1 ? thumbDim : Math.round(thumbDim * aspect);
+          const th = aspect >= 1 ? Math.round(thumbDim / aspect) : thumbDim;
+          thumb = await svgStringToPng(result, tw, th);
+        } else {
+          thumb = await makeThumb(result, 'image/png', 768, 0.82);
+        }
         post({
           type: 'save-history-item',
           entry: {
@@ -971,7 +1677,8 @@ function reapplyHistory(entry) {
 }
 
 function modelShortLabel(id) {
-  const m = MODELS.find(x => x.id === id);
+  const all = [...MODELS, ...state.openrouterModels];
+  const m = all.find(x => x.id === id);
   if (!m) return id;
   return m.label.split(' ·')[0];
 }

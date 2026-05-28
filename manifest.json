@@ -6,7 +6,7 @@
   "ui": "ui.html",
   "editorType": ["figma"],
   "networkAccess": {
-    "allowedDomains": ["https://generativelanguage.googleapis.com"],
-    "reasoning": "Calls Google AI Studio Gemini image API to generate/edit images."
+    "allowedDomains": ["https://generativelanguage.googleapis.com", "https://openrouter.ai"],
+    "reasoning": "Calls Google AI Studio Gemini image API and OpenRouter API to generate/edit images."
   }
 }

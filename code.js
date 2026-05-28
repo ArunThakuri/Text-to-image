@@ -164,6 +164,8 @@ figma.ui.onmessage = async (msg) => {
   if (msg.type === 'init') {
     let freeKey = await figma.clientStorage.getAsync('gemini_api_key_free');
     let paidKey = await figma.clientStorage.getAsync('gemini_api_key_paid');
+    let openrouterKey = await figma.clientStorage.getAsync('openrouter_api_key');
+    let openrouterCustomModel = await figma.clientStorage.getAsync('openrouter_custom_model_id');
     const legacyKey = await figma.clientStorage.getAsync('gemini_api_key');
     if (legacyKey && !paidKey && !freeKey) {
       paidKey = legacyKey;
@@ -175,6 +177,8 @@ figma.ui.onmessage = async (msg) => {
       type: 'init-data',
       freeKey: freeKey || '',
       paidKey: paidKey || '',
+      openrouterKey: openrouterKey || '',
+      openrouterCustomModelId: openrouterCustomModel || '',
       history
     });
     await sendSelection();
@@ -184,6 +188,8 @@ figma.ui.onmessage = async (msg) => {
   if (msg.type === 'save-api-keys') {
     await figma.clientStorage.setAsync('gemini_api_key_free', msg.freeKey || '');
     await figma.clientStorage.setAsync('gemini_api_key_paid', msg.paidKey || '');
+    await figma.clientStorage.setAsync('openrouter_api_key', msg.openrouterKey || '');
+    await figma.clientStorage.setAsync('openrouter_custom_model_id', msg.openrouterCustomModelId || '');
     figma.ui.postMessage({ type: 'api-keys-saved' });
     return;
   }
@@ -240,14 +246,76 @@ figma.ui.onmessage = async (msg) => {
         return;
       }
 
-      const bytes = figma.base64Decode(msg.imageBase64);
-      const image = figma.createImage(bytes);
+      let bytes;
+      try {
+        bytes = figma.base64Decode(msg.imageBase64);
+      } catch (e) {
+        throw new Error('Invalid base64: ' + e.message);
+      }
+      if (!bytes || bytes.length === 0) {
+        throw new Error('Decoded image is empty.');
+      }
+
+      let image;
+      try {
+        image = figma.createImage(bytes);
+      } catch (e) {
+        // Check magic bytes for common formats to give a better hint.
+        const magic = Array.from(bytes.slice(0, 4)).map(b => b.toString(16).padStart(2, '0')).join(' ');
+        throw new Error(`${e.message} (first bytes: ${magic}, length: ${bytes.length})`);
+      }
 
       if (msg.resize && msg.targetWidth && msg.targetHeight && 'resize' in node) {
         node.resize(msg.targetWidth, msg.targetHeight);
       }
 
       node.fills = [{ type: 'IMAGE', scaleMode: 'FILL', imageHash: image.hash }];
+      figma.ui.postMessage({ type: 'apply-done', nodeId: msg.nodeId });
+    } catch (e) {
+      if (msg.nodeId) stopShimmer(msg.nodeId);
+      figma.ui.postMessage({ type: 'apply-error', nodeId: msg.nodeId, message: e.message });
+    }
+    return;
+  }
+
+  if (msg.type === 'apply-svg') {
+    try {
+      if (msg.nodeId) stopShimmer(msg.nodeId);
+      const node = msg.nodeId ? figma.getNodeById(msg.nodeId) : figma.currentPage.selection[0];
+      if (!node) {
+        figma.ui.postMessage({ type: 'apply-error', nodeId: msg.nodeId, message: 'Target node lost' });
+        return;
+      }
+
+      const svgNode = figma.createNodeFromSvg(msg.svgString);
+      const parent = node.parent || figma.currentPage;
+
+      // Position the SVG group where the target node is.
+      if ('x' in node && 'y' in node) {
+        svgNode.x = node.x;
+        svgNode.y = node.y;
+      }
+
+      // Resize preserving aspect ratio (scale-to-fit) rather than stretching.
+      const origW = svgNode.width;
+      const origH = svgNode.height;
+      const targetW = msg.resize && msg.targetWidth ? msg.targetWidth : ('width' in node ? node.width : origW);
+      const targetH = msg.resize && msg.targetHeight ? msg.targetHeight : ('height' in node ? node.height : origH);
+      if ('resize' in svgNode && origW > 0 && origH > 0) {
+        const scale = Math.min(targetW / origW, targetH / origH);
+        svgNode.resize(origW * scale, origH * scale);
+      }
+
+      // Try to insert at the same index so layering order is preserved.
+      try {
+        const idx = parent.children.indexOf(node);
+        parent.insertChild(Math.max(0, idx), svgNode);
+      } catch (e) {
+        parent.appendChild(svgNode);
+      }
+
+      try { node.remove(); } catch (e) {}
+      // Send the original nodeId so pendingApplies can drain correctly.
       figma.ui.postMessage({ type: 'apply-done', nodeId: msg.nodeId });
     } catch (e) {
       if (msg.nodeId) stopShimmer(msg.nodeId);
