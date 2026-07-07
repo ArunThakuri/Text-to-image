@@ -315,8 +315,9 @@ const GOOGLE_MODELS = [
     id: 'gemini-2.5-flash-image',
     provider: 'google',
     kind: 'gemini',
+    freeFallback: true,
     label: '2.5 Flash · Nano Banana (tries free)',
-    priceHint: 'Tries free tier first. Paid: $0.039 / image. Supports image editing & refs.',
+    priceHint: 'Tries free tier first. Paid: $0.039 / image (text $0.30/M in, $2.50/M out). Supports image editing & refs.',
     qualities: [{ value: null, label: 'Standard · free or ~$0.039' }]
   },
   {
@@ -326,7 +327,7 @@ const GOOGLE_MODELS = [
     kind: 'gemini',
     forcePaid: true,
     label: '2.5 Flash · Nano Banana (PAID · $0.039)',
-    priceHint: 'Paid only: $0.039 / image. Forces the paid key — useful when free quota is spent.',
+    priceHint: 'Paid only: $0.039 / image (text $0.30/M in, $2.50/M out). Forces the paid key — useful when free quota is spent.',
     qualities: [{ value: null, label: 'Standard · $0.039' }]
   },
   {
@@ -334,7 +335,7 @@ const GOOGLE_MODELS = [
     provider: 'google',
     kind: 'imagen',
     label: 'Imagen 4 Fast · $0.02 / img',
-    priceHint: 'Paid only. $0.02 per image. Text-to-image only — no editing, no ref images.',
+    priceHint: 'Paid only. $0.02 per image (text $0.25/M in, $2.50/M out). Text-to-image only.',
     qualities: [{ value: null, label: 'Fixed · $0.02' }]
   },
   {
@@ -342,7 +343,7 @@ const GOOGLE_MODELS = [
     provider: 'google',
     kind: 'imagen',
     label: 'Imagen 4 · $0.04 / img',
-    priceHint: 'Paid only. $0.04 per image. Text-to-image only.',
+    priceHint: 'Paid only. $0.04 per image (text $0.50/M in, $3.00/M out). Text-to-image only.',
     qualities: [{ value: null, label: 'Fixed · $0.04' }]
   },
   {
@@ -350,15 +351,15 @@ const GOOGLE_MODELS = [
     provider: 'google',
     kind: 'imagen',
     label: 'Imagen 4 Ultra · $0.06 / img',
-    priceHint: 'Paid only. $0.06 per image. Highest Imagen quality. Text-to-image only.',
+    priceHint: 'Paid only. $0.06 per image (text $2.00/M in, $12.00/M out). Highest Imagen quality. Text-to-image only.',
     qualities: [{ value: null, label: 'Fixed · $0.06' }]
   },
   {
     id: 'gemini-3.1-flash-image-preview',
     provider: 'google',
     kind: 'gemini',
-    label: '3.1 Flash · Nano Banana 2 (preview)',
-    priceHint: 'Paid only. $0.045–0.151 / image by size. Supports image editing.',
+    label: '3.1 Flash · Nano Banana 2 · ~$0.067/img (preview)',
+    priceHint: 'Paid only. ~$0.067 / image at 1K (text $0.50/M in, $3.00/M out). Supports image editing.',
     qualities: [
       { value: '512', label: '0.5K · ~$0.045' },
       { value: '1K',  label: '1K · ~$0.067' },
@@ -367,11 +368,21 @@ const GOOGLE_MODELS = [
     ]
   },
   {
+    id: 'gemini-3.1-flash-lite-image',
+    provider: 'google',
+    kind: 'gemini',
+    label: '3.1 Flash Lite · Nano Banana 2 Lite · ~$0.0336/img',
+    priceHint: 'Paid only. ~$0.0336 / image at 1K (text $0.25/M in, $1.50/M out). 1K output only. Supports image editing.',
+    qualities: [
+      { value: '1K',  label: '1K · ~$0.0336' }
+    ]
+  },
+  {
     id: 'gemini-3-pro-image-preview',
     provider: 'google',
     kind: 'gemini',
-    label: '3 Pro · Nano Banana Pro (preview)',
-    priceHint: 'Paid only. $0.134–0.24 / image. Highest Gemini quality. Supports editing.',
+    label: '3 Pro · Nano Banana Pro · ~$0.134/img (preview)',
+    priceHint: 'Paid only. ~$0.134 / image at 1K (text $2.00/M in, $12.00/M out). Highest Gemini quality. Supports editing.',
     qualities: [
       { value: '1K', label: '1K · ~$0.134' },
       { value: '2K', label: '2K · ~$0.134' },
@@ -493,6 +504,7 @@ const state = {
   activePanel: 'main',
   pendingCloneResolvers: new Map(), // requestId -> {resolve, reject}
   openrouterModels: [], // fetched from API
+  googleModels: [],     // fetched from Google
   customModelId: ''
 };
 
@@ -502,7 +514,7 @@ function keyForCurrentModel() {
   if (m.provider === 'openrouter') return state.openrouterKey;
   if (m.forcePaid) return state.paidKey;
   if (m.kind === 'imagen') return state.paidKey;
-  if (m.id === 'gemini-2.5-flash-image') return state.freeKey || state.paidKey;
+  if (m.freeFallback) return state.freeKey || state.paidKey;
   return state.paidKey;
 }
 function currentModelSafe() {
@@ -517,8 +529,7 @@ function currentModelSafe() {
       qualities: [{ value: null, label: 'Default' }]
     };
   }
-  const all = [...MODELS, ...state.openrouterModels];
-  return all.find(m => m.id === state.modelId);
+  return providerModels().find(m => m.id === state.modelId);
 }
 function anyKeyPresent() { return !!(state.freeKey || state.paidKey || state.openrouterKey); }
 
@@ -637,11 +648,16 @@ document.querySelectorAll('#providerPills .pill').forEach(p => {
 
 function updateProviderUI() {
   const isOR = state.provider === 'openrouter';
-  $('refreshModelsBtn').classList.toggle('hidden', !isOR);
+  const canRefresh = state.provider === 'openrouter' || state.provider === 'google';
+  $('refreshModelsBtn').classList.toggle('hidden', !canRefresh);
+  $('refreshModelsBtn').title = state.provider === 'google'
+    ? 'Refresh Google model list'
+    : 'Refresh OpenRouter model list';
   $('customModelInput').classList.toggle('hidden', !(isOR && state.modelId === '__custom__'));
 }
 
 $('refreshModelsBtn').onclick = async () => {
+  if (state.provider === 'google') return refreshGoogleModels();
   if (!state.openrouterKey) {
     showError('Set your OpenRouter key in Settings first.');
     showPanel('settings');
@@ -698,6 +714,59 @@ $('refreshModelsBtn').onclick = async () => {
   }
 };
 
+async function refreshGoogleModels() {
+  const apiKey = state.paidKey || state.freeKey;
+  if (!apiKey) {
+    showError('Set a Google key in Settings first.');
+    showPanel('settings');
+    return;
+  }
+  $('refreshModelsBtn').textContent = 'Refreshing…';
+  $('refreshModelsBtn').disabled = true;
+  clearError();
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=${encodeURIComponent(apiKey)}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    const list = Array.isArray(json.models) ? json.models : [];
+    const imagePattern = /image|imagen/i;
+    const filtered = list.filter(m => {
+      const name = m.name || '';
+      const id = name.replace(/^models\//, '');
+      const display = (m.displayName || '').toLowerCase();
+      const methods = m.supportedGenerationMethods || [];
+      const haystack = (id + ' ' + display).toLowerCase();
+      if (!imagePattern.test(haystack)) return false;
+      if (id.startsWith('imagen-')) return methods.includes('predict');
+      return methods.includes('generateContent');
+    }).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+
+    state.googleModels = filtered.map(m => {
+      const id = m.name.replace(/^models\//, '');
+      const isImagen = id.startsWith('imagen-');
+      const freeFallback = /^gemini-2\.5.*flash.*image/i.test(id) && !/preview|pro/i.test(id);
+      return {
+        id,
+        provider: 'google',
+        kind: isImagen ? 'imagen' : 'gemini',
+        apiId: id,
+        freeFallback,
+        label: `${m.displayName || id} · (fetched)`,
+        priceHint: 'Fetched from Google — pricing is not exposed by the API. Verify capabilities and pricing at ai.google.dev/pricing before heavy use.',
+        qualities: [{ value: null, label: 'Default' }],
+        dynamic: true
+      };
+    });
+    populateModels();
+    updateModelHint();
+  } catch (e) {
+    showError('Could not fetch Google models: ' + (e.message || String(e)));
+  } finally {
+    $('refreshModelsBtn').textContent = 'Refresh';
+    $('refreshModelsBtn').disabled = false;
+  }
+}
+
 // --- Selection rendering ---
 function renderSelection() {
   const s = state.selection;
@@ -752,7 +821,8 @@ function providerModels() {
   if (state.provider === 'openrouter') {
     return [...OPENROUTER_STARTERS, ...state.openrouterModels];
   }
-  return GOOGLE_MODELS;
+  const dynamic = state.googleModels.filter(m => !GOOGLE_MODELS.some(s => s.id === m.id));
+  return [...GOOGLE_MODELS, ...dynamic];
 }
 
 function populateModels() {
@@ -837,7 +907,7 @@ function updateModelHint() {
     keyNote = state.paidKey ? ' · using PAID key (forced)' : ' · paid key required';
   } else if (m.kind === 'imagen') {
     keyNote = state.paidKey ? ' · using PAID key' : ' · paid key required';
-  } else if (m.id === 'gemini-2.5-flash-image') {
+  } else if (m.freeFallback) {
     if (state.freeKey) keyNote = ' · using FREE key';
     else if (state.paidKey) keyNote = ' · no free key set — will bill your paid key';
     else keyNote = ' · no key set';
@@ -1677,7 +1747,7 @@ function reapplyHistory(entry) {
 }
 
 function modelShortLabel(id) {
-  const all = [...MODELS, ...state.openrouterModels];
+  const all = [...MODELS, ...state.openrouterModels, ...state.googleModels];
   const m = all.find(x => x.id === id);
   if (!m) return id;
   return m.label.split(' ·')[0];
